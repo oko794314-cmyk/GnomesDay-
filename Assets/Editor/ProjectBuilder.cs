@@ -127,6 +127,13 @@ namespace GnomesDay.Editor
                 instance.transform.localRotation = Quaternion.identity;
                 foreach (Camera importedCamera in instance.GetComponentsInChildren<Camera>(true)) importedCamera.gameObject.SetActive(false);
                 foreach (Light importedLight in instance.GetComponentsInChildren<Light>(true)) importedLight.gameObject.SetActive(false);
+                foreach (Transform importedTransform in instance.GetComponentsInChildren<Transform>(true))
+                {
+                    // The Blender master file still contains the original blocking cube.
+                    // Keep authored parts such as Cube.002+ (the backpack), but hide this stray object.
+                    if (importedTransform.name == "Cube")
+                        importedTransform.gameObject.SetActive(false);
+                }
             }
             else
             {
