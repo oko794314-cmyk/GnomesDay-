@@ -12,7 +12,19 @@ namespace GnomesDay
         public static bool BlocksGameplay { get; private set; }
         public static float Sensitivity { get; private set; } = 1;
         private bool started, options, playOptions;
-        private GUIStyle title, subtitle, button, small;
+        private GUIStyle title, subtitle, button, small, tagline, worldTitle, worldText, hint;
+        private Texture2D shade, acorn;
+        private float fieldOfView = 66;
+        private const string Version = "прототип 0.3";
+
+        // Worlds offered on the title screen; a world appears only when its scene is in the build settings.
+        private static readonly (string scene, string title, string about)[] Worlds =
+        {
+            ("ForestCamp", "Лісовий табір", "Старт біля наметів. Звідси жолудь вирушає вгору."),
+            ("SkyIsle", "Небесний острів", "Вершина: велике дерево над водою, мости й хатинки."),
+            ("HeartwoodRoute", "Шлях Серцедерева", "Сюжетна стежка до старого дуба."),
+            ("JuniperTrail", "Ялівцева стежка", "Тренування: стрибки, лазіння, падіння."),
+        };
         private float volume;
         private Camera view;
         private AudioSource buttonsAudio;
@@ -37,6 +49,7 @@ namespace GnomesDay
         {
             view = GetComponent<Camera>();
             Sensitivity = PlayerPrefs.GetFloat("GnomesDay.sensitivity", 1);
+            fieldOfView = PlayerPrefs.GetFloat("GnomesDay.fov", 66);
             AudioListener.volume = volume = PlayerPrefs.GetFloat("GnomesDay.volume", .85f);
             if (Application.isBatchMode)
             {
@@ -103,8 +116,17 @@ namespace GnomesDay
                 }
             }
             started = true;
+            view.fieldOfView = fieldOfView;
             SetMenu(false);
             Save();
+        }
+
+        private void PlayWorld(string scene)
+        {
+            if (scene == SceneManager.GetActiveScene().name) { Play(false); return; }
+            Time.timeScale = 1;
+            PlayerPrefs.SetInt("GnomesDay.startNew", 1);
+            SceneManager.LoadScene(scene);
         }
 
         private void Start()
@@ -114,6 +136,7 @@ namespace GnomesDay
                 PlayerPrefs.DeleteKey("GnomesDay.startNew");
                 // Start() before the cargo Start() is safe because a fresh run has an empty pack.
                 started = true;
+                view.fieldOfView = PlayerPrefs.GetFloat("GnomesDay.fov", 66);
                 SetMenu(false);
             }
         }
@@ -125,6 +148,8 @@ namespace GnomesDay
             if (clickSound) Destroy(clickSound);
             if (timber) Destroy(timber);
             if (displayFont) Destroy(displayFont);
+            if (shade) Destroy(shade);
+            if (acorn) Destroy(acorn);
         }
 
         private void PrepareMenuFeedback()
@@ -159,6 +184,16 @@ namespace GnomesDay
             }
             timber.SetPixels32(colors);
             timber.Apply(false, true);
+            // Soft dark wash behind the menu column, fading to the sides so the world stays visible.
+            shade = new Texture2D(256, 4, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int x = 0; x < 256; x++)
+            {
+                float u = Mathf.Abs(x / 255f - .5f) * 2f;
+                float a = Mathf.SmoothStep(.62f, 0f, u);
+                for (int y = 0; y < 4; y++) shade.SetPixel(x, y, new Color(.035f, .03f, .028f, a));
+            }
+            shade.Apply(false, true);
+            acorn = MakeAcorn(96);
             if (System.Array.Exists(Font.GetOSInstalledFontNames(), name => name == "Georgia"))
                 displayFont = Font.CreateDynamicFontFromOSFont("Georgia", 64);
         }
@@ -172,6 +207,12 @@ namespace GnomesDay
             button ??= new GUIStyle(GUI.skin.label) { fontSize = 19, alignment = TextAnchor.MiddleCenter,
                 padding = new RectOffset(16, 10, 3, 3), normal = { textColor = TrailUI.Paper } };
             small ??= new GUIStyle(subtitle) { fontSize = 13 };
+            tagline ??= new GUIStyle(subtitle) { fontSize = 17, fontStyle = FontStyle.Italic, normal = { textColor = new Color(.95f, .86f, .66f) } };
+            worldTitle ??= new GUIStyle(button) { fontSize = 19, alignment = TextAnchor.MiddleLeft, padding = new RectOffset(58, 10, 0, 0) };
+            worldText ??= new GUIStyle(small) { alignment = TextAnchor.UpperLeft, wordWrap = true, padding = new RectOffset(58, 12, 0, 0),
+                normal = { textColor = new Color(.86f, .80f, .66f) } };
+            hint ??= new GUIStyle(small) { alignment = TextAnchor.LowerLeft, wordWrap = false, normal = { textColor = new Color(.88f, .84f, .72f, .78f) } };
+            if (shade) GUI.DrawTexture(new Rect(Screen.width * .14f, 0, Screen.width * .72f, Screen.height), shade);
             float width = Mathf.Clamp(Screen.width * .33f, 265, 418);
             float x = (Screen.width - width) * .5f;
             float y = Mathf.Max(19, Screen.height * .115f);
@@ -185,18 +226,33 @@ namespace GnomesDay
             GUI.Label(new Rect(titleRect.x, titleRect.y + 2, titleRect.width, titleRect.height), Logo, title);
             title.normal.textColor = logo;
             GUI.Label(titleRect, Logo, title);
-            TrailUI.Fill(new Rect(x + 65, y + 99, width - 130, 1), new Color(.83f, .64f, .39f, .56f));
-            y += 128;
+            if (acorn)
+            {
+                float a = Mathf.Clamp(Screen.height * .085f, 40, 74);
+                float bob = Mathf.Sin(Time.unscaledTime * 1.7f) * 3f;
+                var r = new Rect(Screen.width * .5f - a * .5f, Mathf.Max(4, y - a * .95f) + bob, a, a);
+                GUI.DrawTexture(r, acorn);
+                y += a * .25f;
+            }
+            GUI.Label(new Rect(x - 60, y + 88, width + 120, 26), "Донеси жолудь на вершину світу", tagline);
+            TrailUI.Fill(new Rect(x + 65, y + 120, width - 130, 1), new Color(.83f, .64f, .39f, .56f));
+            y += 146;
+            GUI.Label(new Rect(16, Screen.height - 30, Screen.width * .8f, 22),
+                "WASD рух · Shift біг · Space стрибок · E хапатися / лізти · Ctrl присісти · Tab рюкзак · V камера · N ніч", hint);
+            GUI.Label(new Rect(Screen.width - 196, Screen.height - 30, 180, 22), Version, new GUIStyle(hint) { alignment = TextAnchor.LowerRight });
             if (options)
             {
-                TrailUI.Fill(new Rect(x - 18, y - 12, width + 36, 181), new Color(.055f, .071f, .071f, .91f));
+                TrailUI.Fill(new Rect(x - 18, y - 12, width + 36, 239), new Color(.055f, .071f, .071f, .91f));
                 GUI.Label(new Rect(x, y, width, 22), "Чутливість миші", subtitle);
                 Sensitivity = GUI.HorizontalSlider(new Rect(x, y + 26, width, 25), Sensitivity, .35f, 2.2f);
                 GUI.Label(new Rect(x, y + 58, width, 22), "Гучність", subtitle);
                 AudioListener.volume = volume = GUI.HorizontalSlider(new Rect(x, y + 84, width, 25), volume, 0, 1);
-                if (MenuButton(new Rect(x, y + 124, width, 38), "Зберегти й повернутися", true))
+                GUI.Label(new Rect(x, y + 116, width, 22), $"Поле зору: {Mathf.RoundToInt(fieldOfView)}°", subtitle);
+                fieldOfView = GUI.HorizontalSlider(new Rect(x, y + 142, width, 25), fieldOfView, 55, 95);
+                if (MenuButton(new Rect(x, y + 182, width, 38), "Зберегти й повернутися", true))
                 {
                     PlayerPrefs.SetFloat("GnomesDay.sensitivity", Sensitivity);
+                    PlayerPrefs.SetFloat("GnomesDay.fov", fieldOfView);
                     PlayerPrefs.SetFloat("GnomesDay.volume", volume);
                     PlayerPrefs.Save();
                     options = false;
@@ -205,11 +261,24 @@ namespace GnomesDay
             }
             if (playOptions)
             {
-                if (MenuButton(new Rect(x, y, width, 36), "Офлайн", true)) Play(false);
-                MenuButton(new Rect(x, y + 43, width, 36), "Створити хост", enabled: false);
-                MenuButton(new Rect(x, y + 86, width, 36), "Підключитися до гри", enabled: false);
-                GUI.Label(new Rect(x, y + 126, width, 33), "Мережевий режим ще не підключено.", small);
-                if (MenuButton(new Rect(x, y + 163, width, 36), "Назад")) playOptions = false;
+                GUI.Label(new Rect(x, y - 6, width, 22), "Обери світ", subtitle);
+                float wy = y + 22;
+                float wide = Mathf.Min(width + 90, Screen.width - 40), wx = (Screen.width - wide) * .5f;
+                string current = SceneManager.GetActiveScene().name;
+                foreach (var world in Worlds)
+                {
+                    if (world.scene != current && !Application.CanStreamedLevelBeLoaded(world.scene)) continue;
+                    var row = new Rect(wx, wy, wide, 52);
+                    if (MenuButton(row, "", world.scene == current)) PlayWorld(world.scene);
+                    if (acorn) GUI.DrawTexture(new Rect(row.x + 14, row.y + 9, 34, 34), acorn);
+                    worldTitle.normal.textColor = world.scene == current ? new Color(.16f, .079f, .039f) : TrailUI.Paper;
+                    GUI.Label(new Rect(row.x, row.y + 4, row.width, 24), world.title, worldTitle);
+                    worldText.normal.textColor = world.scene == current ? new Color(.25f, .14f, .07f) : new Color(.86f, .80f, .66f);
+                    GUI.Label(new Rect(row.x, row.y + 27, row.width, 22), world.about, worldText);
+                    wy += 59;
+                }
+                MenuButton(new Rect(x, wy + 6, width, 34), "Кооператив (скоро)", enabled: false);
+                if (MenuButton(new Rect(x, wy + 48, width, 36), "Назад")) playOptions = false;
                 return;
             }
             if (MenuButton(new Rect(x, y, width, 38), "Грати", true)) playOptions = true;
@@ -226,12 +295,50 @@ namespace GnomesDay
             }
         }
 
+        // A small clay acorn drawn once into a texture: the game's emblem on the title screen.
+        private static Texture2D MakeAcorn(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var pixels = new Color[size * size];
+            for (int py = 0; py < size; py++)
+            for (int px = 0; px < size; px++)
+            {
+                float u = (px + .5f) / size * 2 - 1, v = (py + .5f) / size * 2 - 1;
+                Color c = Color.clear;
+                // nut: egg shape, pointed at the bottom
+                float nx = u / .58f, ny = (v + .18f) / .66f;
+                float nut = nx * nx * (1 + Mathf.Max(0, -ny) * .55f) + ny * ny;
+                if (nut < 1)
+                {
+                    float light = Mathf.Clamp01(.62f + .45f * (-u * .5f + v * .7f) * (1 - nut * .4f));
+                    c = Color.Lerp(new Color(.50f, .27f, .12f), new Color(.93f, .63f, .33f), light);
+                    if (Mathf.Abs(u + .18f) < .06f && v > -.4f && v < .2f) c = Color.Lerp(c, Color.white, .25f);
+                    c.a = Mathf.Clamp01((1 - nut) * 18);
+                }
+                // cap: dome with a crosshatch, plus the stem
+                float cx = u / .70f, cy = (v - .34f) / .30f;
+                float cap = cx * cx + Mathf.Max(0, cy) * cy * 1.2f + Mathf.Max(0, -cy - .55f) * 40;
+                if (cap < 1 && cy > -.85f)
+                {
+                    float hatch = Mathf.Abs(Mathf.Sin((u + v) * 22)) * Mathf.Abs(Mathf.Sin((u - v) * 22));
+                    c = Color.Lerp(new Color(.33f, .21f, .12f), new Color(.62f, .45f, .28f), .55f + .3f * v - hatch * .35f);
+                    c.a = Mathf.Clamp01((1 - cap) * 14);
+                }
+                if (Mathf.Abs(u - .05f + (v - .72f) * .5f) < .055f && v > .6f && v < .9f) c = new Color(.36f, .22f, .12f, 1);
+                pixels[py * size + px] = c;
+            }
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            return tex;
+        }
+
         private bool MenuButton(Rect rect, string text, bool primary = false, bool enabled = true)
         {
             bool hover = enabled && rect.Contains(Event.current.mousePosition);
-            hoverByButton.TryGetValue(text, out float amount);
+            string id = text.Length > 0 ? text : rect.y.ToString("F0");
+            hoverByButton.TryGetValue(id, out float amount);
             if (Event.current.type == EventType.Repaint)
-                hoverByButton[text] = amount = Mathf.MoveTowards(amount, hover ? 1 : 0, Time.unscaledDeltaTime * 7.5f);
+                hoverByButton[id] = amount = Mathf.MoveTowards(amount, hover ? 1 : 0, Time.unscaledDeltaTime * 7.5f);
             Color panel = primary ? new Color(.92f, .68f, .44f) : new Color(.48f, .335f, .245f);
             panel = Color.Lerp(panel, new Color(.98f, .77f, .50f), amount * .43f);
             if (!enabled) panel = new Color(.35f, .27f, .23f, .85f);

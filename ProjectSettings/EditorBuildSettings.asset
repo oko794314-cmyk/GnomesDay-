@@ -14,5 +14,11 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/HeartwoodRoute.unity
     guid: d1892aa31ad5d484b84f72c36b4a543f
+  - enabled: 1
+    path: Assets/Scenes/ForestCamp.unity
+    guid: eef723243d37df242b2445283b63e9ab
+  - enabled: 1
+    path: Assets/Scenes/SkyIsle.unity
+    guid: 5268e1da27a65b345968b2c883f306f8
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0

@@ -7,6 +7,8 @@ namespace GnomesDay
         public Light key, bounce;
         public Camera view;
         public Light[] trailLanterns;
+        // Large Blender maps need much thinner fog than the small test trails.
+        public float fogScale = 1f;
         private bool night;
         private float blend;
         private bool title;
@@ -66,7 +68,7 @@ namespace GnomesDay
             view.backgroundColor = Color.Lerp(new Color(.49f, .57f, .56f), new Color(.07f, .12f, .18f), t);
             RenderSettings.fogColor = view.backgroundColor;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogDensity = Mathf.Lerp(.031f, .057f, t);
+            RenderSettings.fogDensity = Mathf.Lerp(.031f, .057f, t) * fogScale;
             if (sky)
             {
                 sky.SetColor("_Horizon", view.backgroundColor);

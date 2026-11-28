@@ -1,0 +1,160 @@
+using System;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace GnomesDay.Editor
+{
+    // Builds playable scenes from the Blender map exports in Assets/Maps/<Name>/<Name>.fbx
+    // (exported by ArtSource/Maps/export_map.py). Mesh names carry the collision class:
+    //   CLIMB_* solid + climbable, COL_* solid, DEC_* decoration without collision.
+    // Empties GD_Spawn, GD_MenuEye and GD_MenuFocus place the player and the title camera.
+    public static partial class TrailBuilder
+    {
+        public static readonly (string name, string title)[] BlenderMaps =
+        {
+            ("ForestCamp", "Лісовий табір"),
+            ("SkyIsle", "Небесний острів"),
+        };
+
+        public static string MapScenePath(string name) => $"Assets/Scenes/{name}.unity";
+
+        [MenuItem("Gnomes Day/Build Blender Maps")]
+        public static void BuildBlenderMaps()
+        {
+            foreach (var (name, _) in BlenderMaps) BuildBlenderMap(name);
+        }
+
+        public static void BuildBlenderMapsBatch()
+        {
+            try { BuildBlenderMaps(); EditorApplication.Exit(0); }
+            catch (Exception e) { Debug.LogException(e); EditorApplication.Exit(1); }
+        }
+
+        public static void BuildBlenderMap(string name)
+        {
+            string fbx = $"Assets/Maps/{name}/{name}.fbx";
+            var importer = (ModelImporter)AssetImporter.GetAtPath(fbx);
+            if (importer == null) { Debug.LogWarning($"Map {name}: {fbx} not found, skipped."); return; }
+            bool changed = false;
+            if (importer.materialImportMode != ModelImporterMaterialImportMode.ImportStandard) { importer.materialImportMode = ModelImporterMaterialImportMode.ImportStandard; changed = true; }
+            if (importer.indexFormat != ModelImporterIndexFormat.UInt32) { importer.indexFormat = ModelImporterIndexFormat.UInt32; changed = true; }
+            if (importer.importAnimation) { importer.importAnimation = false; changed = true; }
+            if (importer.importCameras || importer.importLights) { importer.importCameras = importer.importLights = false; changed = true; }
+            if (changed) importer.SaveAndReimport();
+
+            EnsureFolder("Assets/Scenes");
+            EnsureFolder(Art);
+            AssetDatabase.Refresh();
+            // Player() builds a few procedural meshes (pack mouth); they live in a per-map geometry asset.
+            MeshCounts.Clear();
+            geometryPath = Art + $"/{name}Geometry.asset";
+            existingMeshes = AssetDatabase.LoadAllAssetsAtPath(geometryPath)
+                .OfType<Mesh>().GroupBy(m => m.name).ToDictionary(group => group.Key, group => group.First());
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var asset = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
+            var map = (GameObject)PrefabUtility.InstantiatePrefab(asset);
+            PrefabUtility.UnpackPrefabInstance(map, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            map.name = name + " / map";
+            int solids = 0, climbs = 0;
+            foreach (var filter in map.GetComponentsInChildren<MeshFilter>())
+            {
+                var go = filter.gameObject;
+                var renderer = go.GetComponent<MeshRenderer>();
+                renderer.sharedMaterials = renderer.sharedMaterials.Select(ToClay).ToArray();
+                GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic |
+                    StaticEditorFlags.OccludeeStatic | StaticEditorFlags.ReflectionProbeStatic);
+                if (go.name.StartsWith("DEC_"))
+                {
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    continue;
+                }
+                var collider = go.AddComponent<MeshCollider>();
+                collider.sharedMesh = filter.sharedMesh;
+                solids++;
+                if (go.name.StartsWith("CLIMB_")) { go.AddComponent<ClimbSurface>(); climbs++; }
+            }
+            if (solids == 0) throw new InvalidOperationException($"Map {name} has no solid meshes.");
+            Physics.SyncTransforms();
+
+            Transform Marker(string id) => map.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == id);
+            Bounds bounds = map.GetComponentsInChildren<Renderer>().Aggregate(new Bounds(map.transform.position, Vector3.zero),
+                (b, r) => { b.Encapsulate(r.bounds); return b; });
+            Vector3 spawn = Marker("GD_Spawn") ? Marker("GD_Spawn").position : bounds.center + Vector3.up * bounds.extents.y;
+            spawn = GroundAt(spawn, bounds);
+
+            var player = Player();
+            player.position = spawn + Vector3.up * .06f;
+            var view = new GameObject("Trail Camera");
+            view.tag = "MainCamera";
+            var camera = view.AddComponent<Camera>();
+            camera.fieldOfView = 66; camera.nearClipPlane = .035f; camera.farClipPlane = 1400f;
+            camera.cullingMask &= ~(1 << 2);
+            camera.clearFlags = CameraClearFlags.SolidColor; camera.backgroundColor = new Color(.63f, .71f, .69f);
+            view.transform.position = spawn + new Vector3(0, 1.6f, -4f);
+            view.AddComponent<AudioListener>();
+            view.AddComponent<TrailCamera>().target = player;
+            var frontEnd = view.AddComponent<TrailFrontEnd>();
+            frontEnd.rowan = player.GetComponent<RowanTraversal>();
+            frontEnd.tableau = new GameObject("Menu / map view").transform;
+            Vector3 eye = Marker("GD_MenuEye") ? Marker("GD_MenuEye").position : spawn + new Vector3(4, 3, -6);
+            Vector3 focus = Marker("GD_MenuFocus") ? Marker("GD_MenuFocus").position : spawn + Vector3.up;
+            frontEnd.menuEye = eye; frontEnd.menuFocus = focus;
+
+            var sun = new GameObject("Sun").AddComponent<Light>();
+            sun.type = LightType.Directional; sun.color = new Color(1, .87f, .7f); sun.intensity = 1.12f;
+            sun.shadows = LightShadows.Soft; sun.transform.rotation = Quaternion.Euler(51, -38, 0);
+            var bounce = new GameObject("Sky bounce").AddComponent<Light>();
+            bounce.type = LightType.Directional; bounce.color = new Color(.76f, .85f, 1f);
+            bounce.intensity = .33f; bounce.transform.rotation = Quaternion.Euler(32, 153, 0);
+            var atmosphere = view.AddComponent<TrailAtmosphere>();
+            atmosphere.key = sun; atmosphere.bounce = bounce; atmosphere.view = camera;
+            atmosphere.fogScale = .16f;
+            atmosphere.trailLanterns = Array.Empty<Light>();
+            QualitySettings.shadowDistance = Mathf.Max(QualitySettings.shadowDistance, 90f);
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.fog = true; RenderSettings.fogColor = camera.backgroundColor;
+
+            string path = MapScenePath(name);
+            EditorSceneManager.SaveScene(scene, path);
+            var scenes = EditorBuildSettings.scenes.Where(s => s.path != path).ToList();
+            scenes.Add(new EditorBuildSettingsScene(path, true));
+            EditorBuildSettings.scenes = scenes.ToArray();
+            AssetDatabase.SaveAssets();
+            Debug.Log($"Map scene saved: {path} ({solids} solid meshes, {climbs} climbable, spawn {spawn})");
+        }
+
+        private static void EnsureFolder(string path) => System.IO.Directory.CreateDirectory(path);
+
+        private static Vector3 GroundAt(Vector3 point, Bounds bounds)
+        {
+            Vector3 from = new Vector3(point.x, bounds.max.y + 5f, point.z);
+            if (Physics.Raycast(from, Vector3.down, out RaycastHit hit, bounds.size.y + 20f)) return hit.point;
+            // spiral outwards until something solid is found
+            for (int i = 1; i < 120; i++)
+            {
+                float a = i * 2.39996f, r = .8f * Mathf.Sqrt(i);
+                Vector3 p = from + new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r);
+                if (Physics.Raycast(p, Vector3.down, out hit, bounds.size.y + 20f)) return hit.point;
+            }
+            throw new InvalidOperationException("No ground under the map spawn point.");
+        }
+
+        private static Material ToClay(Material source)
+        {
+            if (!source) return Clay("Fallback", "C5A578", .06f, 55);
+            string safe = "Map_" + new string(source.name.Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray());
+            string n = source.name.ToLowerInvariant();
+            float smooth = n.Contains("water") || n.Contains("brass") || n.Contains("glass") ? .55f : .08f;
+            var clay = Clay(safe, source.color, smooth, 46);
+            if (n.Contains("flame") || n.Contains("glow") || n.Contains("lantern_glass") || n.Contains("ember"))
+            {
+                clay.EnableKeyword("_EMISSION");
+                if (clay.HasProperty("_EmissionColor")) clay.SetColor("_EmissionColor", source.color * 2f);
+            }
+            return clay;
+        }
+    }
+}
