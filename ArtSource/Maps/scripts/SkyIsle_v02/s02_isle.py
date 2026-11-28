@@ -1,0 +1,7 @@
+import rocks, isle2, importlib; importlib.reload(rocks); importlib.reload(isle2)
+nuke_coll("ISLANDS")
+kit = rocks.make_kit(n=10)
+core, turf, rc = isle2.build_island("Isle_Hero", R=13, depth=20, seed=7, loc=(0, 0, 0), kit=kit)
+print("tris core", len(core.data.polygons), "turf", len(turf.data.polygons), "kit", [len(k.data.polygons) for k in kit])
+cam_look((36, -32, 8), (0, 0, -5), lens=30)
+print(render("t06_island.png", pct=50, samples=32))

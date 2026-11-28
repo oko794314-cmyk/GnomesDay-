@@ -17,7 +17,7 @@ for s in bpy.data.scenes:
 vl = sc.view_layers[0]
 
 EXCLUDE_COLL = re.compile(r"^(FC_KIT_|FC_CAMERAS|FC_LIGHTS|FC_ATMOS|FC_SKYGOAL)")
-DEC = re.compile(r"(^fc_g[_\d.]|^fc_g$|_g\d*$|_g_|_g\.|_f$|_f\d|_f\.|_fl|fern|_bu|bush|canopy|leaf|cloud|fog|water|stream|flame|cloth|grass|flower|_p$|_p\d|_p\.|pebble|smoke|spark|glow|moss|ivy|vine|reed)")
+DEC = re.compile(r"(_nocol|^fc_g[_\d.]|^fc_g$|_g\d*$|_g_|_g\.|_f$|_f\d|_f\.|_fl|fern|_bu|bush|canopy|leaf|cloud|fog|water|stream|flame|cloth|grass|flower|_p$|_p\d|_p\.|pebble|smoke|spark|glow|moss|ivy|vine|reed)")
 CLIMB = re.compile(r"(ridge|_rk|rock|boulder|stone|cliff|stack|pine|tree|trunk|root|turf|step|_tr$|_tr\.|_tr\d|isle_hero$|isle_b$|isle_bg\d?$|isle_bg\d?\.|ground)")
 
 
@@ -66,6 +66,10 @@ for o in src:
     stats[cat] += len(me.polygons)
 print("CLASSES", dict(stats))
 
+# authored markers (GD_Spawn, GD_Exit, ...) placed as empties in the .blend survive the wipe
+authored = {o.name.split(".")[0]: (o.matrix_world.copy(), o.empty_display_size) for o in sc.objects if o.type == 'EMPTY' and o.name.startswith("GD_")}
+print("AUTHORED MARKERS", sorted(authored))
+
 # 3. wipe the scene and build joined objects
 for o in list(sc.objects):
     bpy.data.objects.remove(o, do_unlink=True)
@@ -112,9 +116,12 @@ def pick(*keys):
 
 gnome = pick("Gnome", "Camp", "Hero")
 menu = pick("Camp", "Hero", "Overview")
-if gnome:
+for n, (mw, size) in authored.items():
+    e = bpy.data.objects.new(n, None); e.matrix_world = mw; e.empty_display_size = size
+    e.parent = root; sc.collection.objects.link(e)
+if gnome and "GD_Spawn" not in authored:
     marker("GD_Spawn", (gnome.translation.x, gnome.translation.y, gnome.translation.z + 20))
-if menu:
+if menu and "GD_MenuEye" not in authored:
     m = menu
     marker("GD_MenuEye", m.translation)
     marker("GD_MenuFocus", m.translation + (m.to_3x3() @ mathutils.Vector((0, 0, -12))))

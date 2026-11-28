@@ -1,0 +1,5 @@
+import island, importlib; importlib.reload(island)
+clear_coll("ISLANDS")
+o = island.make_island("Isle_Hero", R=13, depth=20, seed=7, loc=(0, 0, 0), lobes_n=3)
+cam_look((36, -32, 10), (0, 0, -4), lens=30)
+print(render("t03_island.png", pct=50, samples=32))
