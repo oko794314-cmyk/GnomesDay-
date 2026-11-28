@@ -16,14 +16,14 @@ def strip(col):
 
 strip(sc.collection)
 # objects that should never collide: tag (export_map treats *_nocol as DEC)
-TAGS = (r"_rail|_hang|_under|_guy|_chain|_hook|Mug|_flame|_Knob|_stake|_Ivy|Fireflies|_strap|_roll$",)
+TAGS = (r"_rail|_hang|_under|_guy|_chain|_hook|Mug|_flame|_Knob|_stake|_Ivy|Fireflies|_strap|_roll$|_Strands",)
 n = 0
 for o in sc.objects:
     if o.type == 'MESH' and re.search(TAGS[0], o.name) and not o.name.endswith("_nocol"):
         o.name += "_nocol"
         n += 1
 # game LODs: heavy kit meshes used by many instances get a decimated copy for the export only
-LOD = {"FC_SM_Pine_": 0.14, "SM_SmallTree": 0.3, "FC_Boulder_": 0.6, "SM_Boulder_": 0.6, "SM_Tuft": 0.4, "SM_Bush_": 0.5}
+LOD = {"MM_SM_Glow": 0.06, "MM_SM_Cattail": 0.5, "FC_SM_Fern": 0.6, "FC_SM_Pine_": 0.14, "SM_SmallTree": 0.3, "FC_Boulder_": 0.6, "SM_Boulder_": 0.6, "SM_Tuft": 0.4, "SM_Bush_": 0.5}
 users = {}
 for o in sc.objects:
     if o.type == 'MESH':

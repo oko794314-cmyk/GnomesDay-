@@ -41,6 +41,16 @@ class Route:
             self.skd = self._kd(dd)
         # grade-limited route profile: never higher than the raw ground, climbs at most MAX_GRADE
         raw = [self.raw(p.x, p.y) for p in self.rpts]
+        # bridged spans (e.g. over a chasm): the profile must not be dragged down into the gap
+        self._spans = []
+        for (y0, y1) in cfg.get("bridges", []):
+            idx = [i for i, p in enumerate(self.rpts) if y0 <= p.y <= y1]
+            if idx:
+                i0, i1 = max(idx[0] - 1, 0), min(idx[-1] + 1, len(raw) - 1)
+                self._spans.append((i0, i1))
+                for i in range(i0, i1 + 1):
+                    t = (i - i0) / max(i1 - i0, 1)
+                    raw[i] = raw[i0] + (raw[i1] - raw[i0]) * t
         z = raw[:]
         flat = cfg.get("flats", [])          # (index_fraction_a, index_fraction_b) kept as level landings
         for _ in range(2):
@@ -53,15 +63,12 @@ class Route:
             z = [z[0]] + [(z[i - 1] + 2 * z[i] + z[i + 1]) / 4 for i in range(1, len(z) - 1)] + [z[-1]]
         # bridged spans keep a straight deck between their ends (terrain below untouched, e.g. a chasm)
         self.bridged = [False] * len(z)
-        for (y0, y1) in cfg.get("bridges", []):
-            idx = [i for i, p in enumerate(self.rpts) if y0 <= p.y <= y1]
-            if idx:
-                i0, i1 = max(idx[0] - 1, 0), min(idx[-1] + 1, len(z) - 1)
-                za, zb = raw[i0], raw[i1]
-                for i in range(i0, i1 + 1):
-                    t = (i - i0) / max(i1 - i0, 1)
-                    z[i] = za + (zb - za) * t
-                    self.bridged[i] = True
+        for (i0, i1) in self._spans:
+            za, zb = z[i0], z[i1]
+            for i in range(i0, i1 + 1):
+                t = (i - i0) / max(i1 - i0, 1)
+                z[i] = za + (zb - za) * t
+                self.bridged[i] = True
         # boardwalk: where the route would sink below the marsh level it becomes a plank walk at that level
         self.board_level = cfg.get("boardwalk_level")
         self.board = [False] * len(z)
@@ -124,7 +131,7 @@ class Route:
         cw = self.cfg.get("corridor", 2.6)
         d, rz, i = self.route_info(x, y)
         k = 1 - smoothstep(cw, cw + 5.5, d)
-        if self.bridged[i] or self.board[i]:
+        if self.board[i] or (self.bridged[i] and self._mid_span(i)):
             k = 0.0
         h = h * (1 - k) + rz * k + 0.0
         ds, sz, j = self.stream_info(x, y)
@@ -133,6 +140,13 @@ class Route:
             kk = 1 - smoothstep(1.4, 5.0, ds)
             h = min(h, h * (1 - kk) + bed * kk)
         return h
+
+    def _mid_span(self, i, keep=8):
+        """inside a bridged span but away from its abutments (the abutments are carved to deck level)"""
+        for (i0, i1) in self._spans:
+            if i0 + keep <= i <= i1 - keep:
+                return True
+        return False
 
     def path_dist(self, x, y):
         return self.route_info(x, y)[0]

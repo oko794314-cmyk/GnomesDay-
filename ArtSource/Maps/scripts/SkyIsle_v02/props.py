@@ -169,7 +169,7 @@ def rope_bridge(name, p0, p1, sag=1.2, width=1.7, c=None, seed=1):
     n = int(span / 0.42)
     deck = catenary(p0, p1, sag, n)
     for i, p in enumerate(deck):
-        if 0 < i < n and r.random() < 0.05:
+        if 0 < i < n and r.random() < 0.0:   # (no missing planks: the gnome capsule would drop through)
             continue        # a missing plank: adds danger
         nx = deck[min(i + 1, n)] - deck[max(i - 1, 0)]
         pitch = math.atan2(nx.z, Vector((nx.x, nx.y, 0)).length)
