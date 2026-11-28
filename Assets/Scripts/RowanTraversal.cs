@@ -90,6 +90,7 @@ namespace GnomesDay
             puppet = gameObject.AddComponent<RowanPhysics>();
             puppet.Build(this);
             cargo = GetComponent<TrailCargo>();
+            LoadMotion();
         }
 
         private static Vector3 HandAxis(Transform arm, int side)
@@ -270,6 +271,7 @@ namespace GnomesDay
             if (!grounded && landed && vertical < -3)
             {
                 squashVelocity += Mathf.Min(2.5f, -vertical * .24f);
+                TriggerLanding(-vertical);
                 float drop = fallingFrom - transform.position.y;
                 if (drop >= SafeDrop && vertical < -8.3f)
                 {
@@ -346,7 +348,176 @@ namespace GnomesDay
             transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(direction), 1 - Mathf.Exp(-dt * response));
         }
 
+        // ------------------------------------------------------------------ authored motion layer
+        // The base pose comes from clips authored in Blender (Resources/RowanMotion.json). Physical layers stay
+        // procedural on top of it: acceleration lean, landing squash, ground-adapted planted feet, wall holds,
+        // carry grip, spring follow-through on the beard, hood and pack, and the ragdoll springs in RowanPhysics.
+        private const float Tau = Mathf.PI * 2f;
+        private RowanMotion motion;
+        private RowanMotion.Clip idleClip, walkClip, runClip, riseClip, fallClip, landClip, climbClip, mantleClip;
+        private RowanPose pose;
+        private float idleTime, airTime, airBlend, landTime = 99f, landStrength;
+        private Vector3 bodyPosSmooth, bodyScaleSmooth = Vector3.one;
+        private Quaternion bodyRotSmooth = Quaternion.identity;
+        private bool bodySmoothReady;
+
+        private void LoadMotion()
+        {
+            motion = RowanMotion.Shared;
+            if (motion == null)
+            {
+                Debug.LogWarning("RowanMotion.json was not found in Resources; Rowan uses the legacy procedural pose.");
+                return;
+            }
+            idleClip = motion.Get("idle"); walkClip = motion.Get("walk"); runClip = motion.Get("run");
+            riseClip = motion.Get("air_rise"); fallClip = motion.Get("air_fall"); landClip = motion.Get("land");
+            climbClip = motion.Get("climb"); mantleClip = motion.Get("mantle");
+            if (idleClip == null || walkClip == null || runClip == null || riseClip == null || fallClip == null ||
+                landClip == null || climbClip == null || mantleClip == null)
+            {
+                Debug.LogWarning("RowanMotion.json is missing clips; Rowan uses the legacy procedural pose.");
+                motion = null;
+                return;
+            }
+            pose = RowanPose.Create();
+        }
+
+        private void TriggerLanding(float impactSpeed)
+        {
+            landTime = 0f;
+            landStrength = Mathf.Clamp(.35f + (impactSpeed - 3f) * .09f, .35f, 1f);
+        }
+
         private void Pose(Vector3 acceleration, float dt, bool grounded, bool onWall)
+        {
+            if (motion == null) { PoseLegacy(acceleration, dt, grounded, onWall); return; }
+            float speed = velocity.magnitude;
+            if (grounded) phase += speed * dt * Mathf.Lerp(5.8f, 4.9f, Mathf.InverseLerp(2.6f, 4.8f, speed));
+            idleTime += dt;
+            airTime = grounded || onWall ? 0f : airTime + dt;
+            landTime += dt;
+            // CharacterController.isGrounded flickers on steps and slopes; ease in/out of the air pose instead of popping.
+            airBlend = Mathf.MoveTowards(airBlend, grounded || onWall ? 0f : 1f, dt * (grounded ? 12f : 7f));
+
+            pose.Clear();
+            float move = Mathf.Clamp01(speed / 1.1f);
+            float runK = Mathf.InverseLerp(3.0f, 4.6f, speed);
+            if (mantling) motion.Blend(mantleClip, mantleTime, 1f, ref pose);
+            else if (onWall) motion.Blend(climbClip, climbPhase / Tau, 1f, ref pose);
+            else
+            {
+                float ground = 1f - airBlend;
+                motion.Blend(idleClip, idleTime / idleClip.duration, ground * (1f - move), ref pose);
+                motion.Blend(walkClip, phase / Tau, ground * move * (1f - runK), ref pose);
+                motion.Blend(runClip, phase / Tau, ground * move * runK, ref pose);
+                float rise = Mathf.Clamp01((vertical + 1.5f) / 3f);
+                motion.Blend(riseClip, airTime / riseClip.duration, airBlend * rise, ref pose);
+                motion.Blend(fallClip, airTime / fallClip.duration, airBlend * (1f - rise), ref pose);
+            }
+            pose.Normalize();
+            if (!onWall && landTime < landClip.duration)
+                motion.Additive(landClip, landTime / landClip.duration, landStrength * (1f - airBlend), ref pose);
+
+            Vector3 local = transform.InverseTransformDirection(acceleration);
+            Vector3 target = new Vector3(onWall ? -10f : speed * .9f + local.z * .40f, 0, -local.x * .75f);
+            lean = Vector3.SmoothDamp(lean, target, ref leanVelocity, .12f, 140f, dt);
+            squashVelocity += (-145f * squash - 12f * squashVelocity) * dt;
+            squash += squashVelocity * dt;
+            float compression = Mathf.Clamp(squash + (grounded ? 0f : -vertical * .005f), -.15f, .18f);
+            Quaternion bodyRot = Quaternion.Euler(lean + Vector3.right * (11f * crouchBlend)) * pose.Rot(RowanChannel.Body);
+            Vector3 bodyScale = Vector3.Scale(pose.bodyScale,
+                new Vector3(1 + compression * .53f, 1 - compression, 1 + compression * .53f));
+            Vector3 bodyPos = bodyRest + pose.Pos(RowanChannel.Body) + new Vector3(0, -compression * .36f - .24f * crouchBlend, 0);
+            if (!bodySmoothReady)
+            {
+                bodyPosSmooth = bodyPos; bodyRotSmooth = bodyRot; bodyScaleSmooth = bodyScale; bodySmoothReady = true;
+            }
+            // Very short smoothing hides state switches (ground <-> wall) without softening the landing squash.
+            float follow = 1 - Mathf.Exp(-dt * 26f);
+            bodyPosSmooth = Vector3.Lerp(bodyPosSmooth, bodyPos, follow);
+            bodyRotSmooth = Quaternion.Slerp(bodyRotSmooth, bodyRot, follow);
+            bodyScaleSmooth = Vector3.Lerp(bodyScaleSmooth, bodyScale, follow);
+            body.localRotation = bodyRotSmooth;
+            body.localScale = bodyScaleSmooth;
+            body.localPosition = bodyPosSmooth;
+
+            if (!grounded || onWall) System.Array.Clear(footLocked, 0, footLocked.Length);
+            if (onWall && !mantling)
+            {
+                float cycle = climbPhase;
+                Grip(leftArm, 0, 1, cycle, dt, true);
+                Grip(rightArm, 1, -1, cycle + Mathf.PI, dt, true);
+                Grip(leftFoot, 2, 1, cycle + Mathf.PI, dt, false);
+                Grip(rightFoot, 3, -1, cycle, dt, false);
+            }
+            else
+            {
+                float locomotion = (1f - airBlend) * move;
+                ClipLeg(leftFoot, leftRest, 0, pose.Pos(RowanChannel.FootL), pose.Rot(RowanChannel.FootL), locomotion, grounded, dt);
+                ClipLeg(rightFoot, rightRest, 1, pose.Pos(RowanChannel.FootR), pose.Rot(RowanChannel.FootR), locomotion, grounded, dt);
+                SpringArm(leftArm, 0, pose.Rot(RowanChannel.ArmL), dt);
+                SpringArm(rightArm, 1, pose.Rot(RowanChannel.ArmR), dt);
+                if (cargo && cargo.HandsFull)
+                {
+                    CarryArm(leftArm, 0, 1, dt);
+                    CarryArm(rightArm, 1, -1, dt);
+                }
+            }
+            RotateTo(beard, Quaternion.Euler(-lean.x * .56f - squashVelocity * 3, 0, -lean.z * .85f) * pose.Rot(RowanChannel.Beard), dt, 9);
+            RotateTo(hood, Quaternion.Euler(Mathf.Clamp(-lean.x * .17f, -3, 3), 0, 0) * pose.Rot(RowanChannel.Hood), dt, 12);
+            RotateTo(pack, Quaternion.Euler(Mathf.Clamp(-lean.x * .23f - squashVelocity, -5, 5), 0,
+                Mathf.Clamp(-lean.z * .20f, -3, 3)) * pose.Rot(RowanChannel.Pack), dt, 8);
+        }
+
+        // Authored foot path (stride shape, toe-off, arc height) with the original physical support:
+        // the forward offset follows the travel direction, height adapts to the floor, and stance feet stay planted.
+        private void ClipLeg(Transform leg, Vector3 rest, int index, Vector3 offset, Quaternion rotation,
+            float locomotion, bool grounded, float dt)
+        {
+            Vector3 direction = velocity.sqrMagnitude > .04f ? velocity.normalized : transform.forward;
+            Vector3 basePoint = transform.TransformPoint(rest);
+            float forward = offset.z * transform.lossyScale.z * (1f - .4f * crouchBlend);
+            Vector3 step = basePoint + transform.TransformVector(new Vector3(offset.x, 0, 0)) +
+                (grounded ? direction : transform.forward) * forward;
+            bool stance = grounded && offset.y < .012f && locomotion > .13f;
+            if (grounded && !footLocked[index] && Physics.Raycast(step + Vector3.up * .24f, Vector3.down,
+                    out RaycastHit floor, .74f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
+                floor.normal.y > .55f)
+                step.y = Mathf.Clamp(floor.point.y + .23f * transform.lossyScale.y, basePoint.y - .16f, basePoint.y + .14f);
+            if (stance && !footLocked[index]) footContacts[index] = step;
+            if (stance && (footContacts[index] - basePoint).sqrMagnitude < .16f)
+                step = footContacts[index];
+            else
+                stance = false;
+            footLocked[index] = stance;
+            step += Vector3.up * (offset.y * transform.lossyScale.y * (1f - .42f * crouchBlend));
+            Vector3 localStep = transform.InverseTransformPoint(step);
+            localStep = rest + Vector3.ClampMagnitude(localStep - rest, .235f);
+            leg.localPosition = Vector3.Lerp(leg.localPosition, localStep, 1 - Mathf.Exp(-dt * 27));
+            leg.localRotation = Quaternion.Slerp(leg.localRotation, rotation, 1 - Mathf.Exp(-dt * 20));
+        }
+
+        // Underdamped quaternion spring: the arm chases the authored pose and overshoots a little, like a loose sleeve.
+        private void SpringArm(Transform arm, int i, Quaternion target, float dt)
+        {
+            Quaternion current = arm.localRotation;
+            (target * Quaternion.Inverse(current)).ToAngleAxis(out float angle, out Vector3 axis);
+            if (angle > 180f) angle -= 360f;
+            if (!float.IsFinite(axis.x) || axis.sqrMagnitude < 1e-6f) axis = Vector3.zero;
+            armMomentum[i] += (axis * (angle * 260f) - armMomentum[i] * 20f) * dt;
+            float turn = armMomentum[i].magnitude * dt;
+            if (turn > 1e-5f) current = Quaternion.AngleAxis(turn, armMomentum[i].normalized) * current;
+            arm.localRotation = current;
+            armMotion[i] = current.eulerAngles;
+        }
+
+        private static void RotateTo(Transform part, Quaternion goal, float dt, float response)
+        {
+            part.localRotation = Quaternion.Slerp(part.localRotation, goal, 1 - Mathf.Exp(-dt * response));
+        }
+
+        // Original fully procedural pose; used only if the authored motion data is missing.
+        private void PoseLegacy(Vector3 acceleration, float dt, bool grounded, bool onWall)
         {
             float speed = velocity.magnitude;
             float effort = Mathf.Clamp01(speed / 2.4f);
