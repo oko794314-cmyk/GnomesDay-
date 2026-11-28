@@ -9,6 +9,19 @@ namespace GnomesDay
         public Light[] trailLanterns;
         // Large Blender maps need much thinner fog than the small test trails.
         public float fogScale = 1f;
+
+        // Time-of-day presets authored in Blender (<Map>_time_of_day.json, baked by MapBuilder).
+        // N blends between them with the same 0..1 "night" parameter the Blender scene uses.
+        [System.Serializable]
+        public sealed class TimePreset
+        {
+            public float sunElevation = 40, sunAzimuth = -35, sunEnergy = 4, fillEnergy = .6f, mist = .006f, glow = 1;
+            public Color sun = Color.white, fill = Color.white, horizon = Color.gray, zenith = Color.blue, mistColor = Color.gray;
+        }
+        public bool usePresets;
+        public TimePreset dayPreset = new(), nightPreset = new();
+        public Material[] glowMaterials = System.Array.Empty<Material>();
+        private Color[] glowBase;
         private bool night;
         private float blend;
         private bool title;
@@ -27,6 +40,15 @@ namespace GnomesDay
                 view.clearFlags = CameraClearFlags.Skybox;
             }
             if (!view.GetComponent<TrailFinish>()) view.gameObject.AddComponent<TrailFinish>();
+            glowBase = new Color[glowMaterials.Length];
+            for (int i = 0; i < glowMaterials.Length; i++)
+                if (glowMaterials[i] && glowMaterials[i].HasProperty("_Glow"))
+                {
+                    // instance the material so play mode never writes into the asset
+                    glowMaterials[i] = new Material(glowMaterials[i]);
+                    glowBase[i] = glowMaterials[i].GetColor("_Glow");
+                }
+            if (usePresets) RebindGlowMaterials();
             Apply();
         }
 
@@ -53,9 +75,59 @@ namespace GnomesDay
             Apply();
         }
 
+        private void RebindGlowMaterials()
+        {
+            foreach (var renderer in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+            {
+                var mats = renderer.sharedMaterials;
+                bool changed = false;
+                for (int m = 0; m < mats.Length; m++)
+                for (int g = 0; g < glowMaterials.Length; g++)
+                    if (mats[m] && glowMaterials[g] && mats[m].name == glowMaterials[g].name.Replace(" (Instance)", ""))
+                    { mats[m] = glowMaterials[g]; changed = true; }
+                if (changed) renderer.sharedMaterials = mats;
+            }
+        }
+
+        private static Color Lin(Color c) => QualitySettings.activeColorSpace == ColorSpace.Gamma ? c.gamma : c;
+
+        private void ApplyPresets(float t)
+        {
+            TimePreset a = dayPreset, b = nightPreset;
+            key.color = Lin(Color.Lerp(a.sun, b.sun, t));
+            key.intensity = Mathf.Lerp(a.sunEnergy, b.sunEnergy, t) / 3.8f;
+            key.shadowStrength = Mathf.Lerp(.85f, .9f, t);
+            key.transform.rotation = Quaternion.Slerp(Quaternion.Euler(a.sunElevation, -a.sunAzimuth, 0),
+                Quaternion.Euler(b.sunElevation, -b.sunAzimuth, 0), t);
+            bounce.color = Lin(Color.Lerp(a.fill, b.fill, t));
+            bounce.intensity = Mathf.Lerp(a.fillEnergy, b.fillEnergy, t) * .4f;
+            Color horizon = Lin(Color.Lerp(a.horizon, b.horizon, t));
+            Color zenith = Lin(Color.Lerp(a.zenith, b.zenith, t));
+            Color mist = Lin(Color.Lerp(a.mistColor, b.mistColor, t));
+            RenderSettings.ambientSkyColor = Color.Lerp(zenith, horizon, .4f) * .75f;
+            RenderSettings.ambientEquatorColor = Color.Lerp(horizon, mist, .5f) * .6f;
+            RenderSettings.ambientGroundColor = mist * .25f;
+            view.backgroundColor = Color.Lerp(horizon, mist, .5f);
+            RenderSettings.fogColor = Color.Lerp(mist, horizon, .3f) * Mathf.Lerp(.9f, .45f, t);
+            RenderSettings.fogMode = FogMode.Exponential;
+            RenderSettings.fogDensity = Mathf.Lerp(a.mist, b.mist, t) * 1.6f;
+            if (sky)
+            {
+                sky.SetColor("_Horizon", horizon);
+                sky.SetColor("_Zenith", zenith);
+                sky.SetColor("_SunTint", key.color * .5f);
+                sky.SetVector("_SunDirection", -key.transform.forward);
+            }
+            float glow = Mathf.Lerp(a.glow, b.glow, t) / Mathf.Max(.01f, b.glow);
+            for (int i = 0; glowBase != null && i < glowMaterials.Length; i++)
+                if (glowMaterials[i]) glowMaterials[i].SetColor("_Glow", glowBase[i] * Mathf.Lerp(.2f, 1.1f, glow));
+            foreach (Light light in trailLanterns) light.intensity = Mathf.Lerp(.1f, 2.6f, t);
+        }
+
         private void Apply()
         {
             float t = title ? 1 : Mathf.SmoothStep(0, 1, blend);
+            if (usePresets) { ApplyPresets(usePresets && title ? .35f : t); return; }
             key.color = Color.Lerp(new Color(1, .87f, .69f), new Color(.43f, .62f, 1), t);
             key.intensity = Mathf.Lerp(1.04f, .49f, t);
             key.shadowStrength = Mathf.Lerp(.87f, .91f, t);

@@ -16,6 +16,7 @@ namespace GnomesDay.Editor
         public static readonly (string name, string title)[] BlenderMaps =
         {
             ("ForestCamp", "Лісовий табір"),
+            ("MistMarsh", "Туманне болото"),
             ("SkyIsle", "Небесний острів"),
         };
 
@@ -113,6 +114,9 @@ namespace GnomesDay.Editor
             atmosphere.key = sun; atmosphere.bounce = bounce; atmosphere.view = camera;
             atmosphere.fogScale = .16f;
             atmosphere.trailLanterns = Array.Empty<Light>();
+            atmosphere.glowMaterials = map.GetComponentsInChildren<MeshRenderer>().SelectMany(r => r.sharedMaterials)
+                .Where(m => m && IsGlow(m.name.ToLowerInvariant().Replace("map_", ""))).Distinct().ToArray();
+            bool timeOfDay = LoadTimeOfDay(name, atmosphere);
             QualitySettings.shadowDistance = Mathf.Max(QualitySettings.shadowDistance, 90f);
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.fog = true; RenderSettings.fogColor = camera.backgroundColor;
@@ -123,7 +127,55 @@ namespace GnomesDay.Editor
             scenes.Add(new EditorBuildSettingsScene(path, true));
             EditorBuildSettings.scenes = scenes.ToArray();
             AssetDatabase.SaveAssets();
-            Debug.Log($"Map scene saved: {path} ({solids} solid meshes, {climbs} climbable, spawn {spawn})");
+            Debug.Log($"Map scene saved: {path} ({solids} solid meshes, {climbs} climbable, spawn {spawn}, " +
+                $"glow materials {atmosphere.glowMaterials.Length}, time of day {(timeOfDay ? "from Blender" : "default")})");
+        }
+
+        private static bool IsGlow(string lowerName) =>
+            lowerName.Contains("flame") || lowerName.Contains("glow") || lowerName.Contains("ember") ||
+            lowerName.Contains("firefl") || lowerName.Contains("lantern_glass") || lowerName.Contains("window");
+
+        // Reads <Map>_time_of_day.json (written by the map's Blender tod.py) into the two presets.
+        private static bool LoadTimeOfDay(string name, TrailAtmosphere atmosphere)
+        {
+            string file = $"Assets/Maps/{name}/{name}_time_of_day.json";
+            if (!System.IO.File.Exists(file)) return false;
+            string json = System.IO.File.ReadAllText(file);
+            int day = json.IndexOf("\"day\"", StringComparison.Ordinal), night = json.IndexOf("\"night\"", StringComparison.Ordinal);
+            if (day < 0 || night < 0) return false;
+            atmosphere.dayPreset = ParsePreset(day < night ? json.Substring(day, night - day) : json.Substring(day));
+            atmosphere.nightPreset = ParsePreset(night < day ? json.Substring(night, day - night) : json.Substring(night));
+            atmosphere.usePresets = true;
+            return true;
+        }
+
+        private static TrailAtmosphere.TimePreset ParsePreset(string block)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            float Num(string key, float fallback)
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(block, "\"" + key + "\"\\s*:\\s*(-?[\\d.eE+-]+)");
+                return m.Success ? float.Parse(m.Groups[1].Value, inv) : fallback;
+            }
+            Color Col(string key, Color fallback)
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(block,
+                    "\"" + key + "\"\\s*:\\s*\\[\\s*([\\d.eE+-]+)\\s*,\\s*([\\d.eE+-]+)\\s*,\\s*([\\d.eE+-]+)");
+                return m.Success ? new Color(float.Parse(m.Groups[1].Value, inv), float.Parse(m.Groups[2].Value, inv),
+                    float.Parse(m.Groups[3].Value, inv)) : fallback;
+            }
+            var stops = System.Text.RegularExpressions.Regex.Matches(block,
+                "\\[\\s*[\\d.]+\\s*,\\s*\\[\\s*([\\d.eE+-]+)\\s*,\\s*([\\d.eE+-]+)\\s*,\\s*([\\d.eE+-]+)\\s*\\]\\s*\\]");
+            Color Stop(int i) => new Color(float.Parse(stops[i].Groups[1].Value, inv), float.Parse(stops[i].Groups[2].Value, inv),
+                float.Parse(stops[i].Groups[3].Value, inv));
+            var p = new TrailAtmosphere.TimePreset
+            {
+                sunElevation = Num("sun_elev", 40), sunAzimuth = Num("sun_azim", -35), sunEnergy = Num("sun_energy", 4),
+                fillEnergy = Num("fill_energy", .6f), mist = Num("mist", .006f), glow = Num("glow", 1),
+                sun = Col("sun_col", Color.white), fill = Col("fill_col", Color.white), mistColor = Col("mist_col", Color.gray),
+            };
+            if (stops.Count > 0) { p.horizon = Stop(0); p.zenith = Stop(stops.Count - 1); }
+            return p;
         }
 
         private static void EnsureFolder(string path) => System.IO.Directory.CreateDirectory(path);
@@ -149,11 +201,8 @@ namespace GnomesDay.Editor
             string n = source.name.ToLowerInvariant();
             float smooth = n.Contains("water") || n.Contains("brass") || n.Contains("glass") ? .55f : .08f;
             var clay = Clay(safe, source.color, smooth, 46);
-            if (n.Contains("flame") || n.Contains("glow") || n.Contains("lantern_glass") || n.Contains("ember"))
-            {
-                clay.EnableKeyword("_EMISSION");
-                if (clay.HasProperty("_EmissionColor")) clay.SetColor("_EmissionColor", source.color * 2f);
-            }
+            if (IsGlow(n) && clay.HasProperty("_Glow"))
+                clay.SetColor("_Glow", source.color * 2f);
             return clay;
         }
     }

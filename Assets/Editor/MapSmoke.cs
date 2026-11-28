@@ -75,9 +75,17 @@ namespace GnomesDay.Editor
                     {
                         Require(tumbled, "a hard shove knocks Rowan off balance");
                         Require(!rowan.IsTumbling, "gets back up after a knock-down");
-                        Debug.Log("Map smoke passed: " + EditorSceneManager.GetActiveScene().name);
-                        Finish(0);
+                        Capture(Shot("day"));
+                        Camera.main.GetComponent<TrailAtmosphere>().Night = true;
+                        Next();
                     }
+                }
+                else if (stage == 3 && t > 2.6)
+                {
+                    Require(RenderSettings.fogColor.grayscale < .4f || Camera.main.backgroundColor.grayscale < .4f, "night blend darkens the map");
+                    Capture(Shot("night"));
+                    Debug.Log("Map smoke passed: " + EditorSceneManager.GetActiveScene().name);
+                    Finish(0);
                 }
             }
             catch (Exception e)
