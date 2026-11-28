@@ -76,7 +76,25 @@ namespace GnomesDay.Editor
                 collider.sharedMesh = filter.sharedMesh;
                 solids++;
                 if (go.name.StartsWith("CLIMB_")) { go.AddComponent<ClimbSurface>(); climbs++; }
+                // Solid but not grabbable (posts, ropes, thin props): NOCLIMB_* objects or *noclimb* names.
+                if (go.name.StartsWith("NOCLIMB_") || go.name.ToLowerInvariant().Contains("noclimb")) go.AddComponent<NoClimb>();
             }
+            // Exits: GD_Exit goes to the next world in BlenderMaps order, GD_Exit_<Scene> to a named one.
+            int exits = 0;
+            foreach (var marker in map.GetComponentsInChildren<Transform>().Where(t => t.name.StartsWith("GD_Exit")).ToArray())
+            {
+                string target = marker.name.Length > "GD_Exit_".Length && marker.name.StartsWith("GD_Exit_")
+                    ? marker.name.Substring("GD_Exit_".Length).Split('.')[0]
+                    : NextMap(name);
+                if (string.IsNullOrEmpty(target)) continue;
+                var box = marker.gameObject.AddComponent<BoxCollider>();
+                box.isTrigger = true;
+                Vector3 s = marker.lossyScale;
+                box.size = new Vector3(3f / Mathf.Max(.01f, s.x), 3f / Mathf.Max(.01f, s.y), 3f / Mathf.Max(.01f, s.z));
+                marker.gameObject.AddComponent<MapExit>().nextScene = target;
+                exits++;
+            }
+            if (exits > 0) Debug.Log($"Map {name}: {exits} exit trigger(s)");
             if (solids == 0) throw new InvalidOperationException($"Map {name} has no solid meshes.");
             Physics.SyncTransforms();
 
@@ -129,6 +147,12 @@ namespace GnomesDay.Editor
             AssetDatabase.SaveAssets();
             Debug.Log($"Map scene saved: {path} ({solids} solid meshes, {climbs} climbable, spawn {spawn}, " +
                 $"glow materials {atmosphere.glowMaterials.Length}, time of day {(timeOfDay ? "from Blender" : "default")})");
+        }
+
+        private static string NextMap(string name)
+        {
+            int i = Array.FindIndex(BlenderMaps, m => m.name == name);
+            return i >= 0 && i + 1 < BlenderMaps.Length ? BlenderMaps[i + 1].name : null;
         }
 
         private static bool IsGlow(string lowerName) =>
