@@ -104,9 +104,12 @@ class Route:
             h += hh * smoothstep(yy - 2.2, yy + 2.2, y)
         ax = abs(x - self.cfg.get("side_cx", 0) - 4 * noise.noise(Vector((0, y * 0.02, s))))
         h += self.side_h * smoothstep(self.side_x, self.side_x + 14, ax) * (0.75 + 0.5 * (noise.noise(Vector((x * 0.04, y * 0.04, s + 5))) * 0.5 + 0.5))
-        for (cx, cy, rad, hh) in self.cfg.get("hills", []):
+        for hl in self.cfg.get("hills", []):
+            cx, cy, rad, hh = hl[:4]
+            inner = hl[4] if len(hl) > 4 else 0.3
             d = (Vector((x, y)) - Vector((cx, cy))).length
-            h += hh * (1 - smoothstep(rad * 0.3, rad, d))
+            d += 3.0 * noise.noise(Vector((x * 0.05, y * 0.05, s + 9))) * (1 - inner)
+            h += hh * (1 - smoothstep(rad * inner, rad, d))
         h += self.cfg.get("offset", 0.0)
         for (yc, wdt, dep) in self.cfg.get("chasms", []):
             yy = yc + 3.0 * noise.noise(Vector((x * 0.04, s, 2)))

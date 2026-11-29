@@ -79,6 +79,9 @@ namespace GnomesDay.Editor
                 // Solid but not grabbable (posts, ropes, thin props): NOCLIMB_* objects or *noclimb* names.
                 if (go.name.StartsWith("NOCLIMB_") || go.name.ToLowerInvariant().Contains("noclimb")) go.AddComponent<NoClimb>();
             }
+            // Instanced kit props (Assets/Maps/<Name>/<Name>_props.json + Kit/*.fbx), placed in world space under the map.
+            int props = LoadProps(name, map.transform, ref solids, ref climbs);
+            if (props > 0) Debug.Log($"Map {name}: {props} kit props");
             // Exits: GD_Exit goes to the next world in BlenderMaps order, GD_Exit_<Scene> to a named one.
             int exits = 0;
             foreach (var marker in map.GetComponentsInChildren<Transform>().Where(t => t.name.StartsWith("GD_Exit")).ToArray())
@@ -147,6 +150,74 @@ namespace GnomesDay.Editor
             AssetDatabase.SaveAssets();
             Debug.Log($"Map scene saved: {path} ({solids} solid meshes, {climbs} climbable, spawn {spawn}, " +
                 $"glow materials {atmosphere.glowMaterials.Length}, time of day {(timeOfDay ? "from Blender" : "default")})");
+        }
+
+        [Serializable] private class PropsFile { public string map; public string[] prefabs; public PropItem[] items; }
+        [Serializable] private class PropItem { public int p; public string c; public float[] t; public string n; }
+
+        // Kit placements exported by ArtSource/Maps/scripts/ForestBiome_v03/export_kit.py. Coordinates are already Unity world
+        // space; classes: CLIMB (solid, climbable), COL (solid), NOCLIMB (solid, not grabbable), DEC (no collider).
+        private static int LoadProps(string name, Transform map, ref int solids, ref int climbs)
+        {
+            string file = $"Assets/Maps/{name}/{name}_props.json";
+            if (!System.IO.File.Exists(file)) return 0;
+            var data = JsonUtility.FromJson<PropsFile>(System.IO.File.ReadAllText(file));
+            int n = data.prefabs.Length;
+            var meshes = new Mesh[n];
+            var materials = new Material[n][];
+            for (int i = 0; i < n; i++)
+            {
+                string fbx = $"Assets/Maps/{name}/Kit/{data.prefabs[i]}.fbx";
+                var importer = (ModelImporter)AssetImporter.GetAtPath(fbx);
+                if (importer == null) { Debug.LogWarning($"Map {name}: kit {fbx} missing"); continue; }
+                if (importer.materialImportMode != ModelImporterMaterialImportMode.ImportStandard || importer.importAnimation ||
+                    importer.indexFormat != ModelImporterIndexFormat.UInt32 || !importer.isReadable)
+                {
+                    importer.materialImportMode = ModelImporterMaterialImportMode.ImportStandard;
+                    importer.importAnimation = false; importer.importCameras = importer.importLights = false;
+                    importer.indexFormat = ModelImporterIndexFormat.UInt32; importer.isReadable = true;
+                    importer.SaveAndReimport();
+                }
+                var go = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
+                var filter = go ? go.GetComponentInChildren<MeshFilter>() : null;
+                if (!filter) continue;
+                meshes[i] = filter.sharedMesh;
+                materials[i] = go.GetComponentInChildren<MeshRenderer>().sharedMaterials.Select(ToClay).ToArray();
+                foreach (var m in materials[i]) { m.enableInstancing = true; EditorUtility.SetDirty(m); }
+            }
+            var root = new GameObject(name + " / props").transform;
+            root.SetParent(map, false);
+            var groups = new Transform[n];
+            int placed = 0;
+            foreach (var item in data.items)
+            {
+                if (item.p < 0 || item.p >= n || meshes[item.p] == null || item.t == null || item.t.Length < 10) continue;
+                if (!groups[item.p]) { groups[item.p] = new GameObject(data.prefabs[item.p]).transform; groups[item.p].SetParent(root, false); }
+                var t = item.t;
+                var o = new GameObject(string.IsNullOrEmpty(item.n) ? data.prefabs[item.p] : item.n);
+                o.transform.SetParent(groups[item.p], false);
+                o.transform.SetPositionAndRotation(new Vector3(t[0], t[1], t[2]), new Quaternion(t[3], t[4], t[5], t[6]));
+                o.transform.localScale = new Vector3(t[7], t[8], t[9]);
+                o.AddComponent<MeshFilter>().sharedMesh = meshes[item.p];
+                var r = o.AddComponent<MeshRenderer>();
+                r.sharedMaterials = materials[item.p];
+                GameObjectUtility.SetStaticEditorFlags(o, StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
+                if (item.c == "DEC")
+                {
+                    if (meshes[item.p].bounds.size.magnitude * t[8] < 2.5f) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+                else
+                {
+                    o.AddComponent<MeshCollider>().sharedMesh = meshes[item.p];
+                    solids++;
+                    if (item.c == "CLIMB") { o.AddComponent<ClimbSurface>(); climbs++; }
+                    else if (item.c == "NOCLIMB") o.AddComponent<NoClimb>();
+                }
+                placed++;
+            }
+            int puzzle = GnomesDay.Puzzles.PuzzleWiring.Build(root);
+            if (puzzle > 0) Debug.Log($"Map {name}: {puzzle} puzzle parts wired");
+            return placed;
         }
 
         private static string NextMap(string name)
