@@ -25,6 +25,7 @@ namespace GnomesDay
             rowan = GetComponent<RowanTraversal>();
             cargo = GetComponent<TrailCargo>();
             shownStamina = rowan.Stamina;
+            if (GameUI.Active) return; // the new UI Toolkit HUD replaces this painter
             settings = panelAsset;
             if (!settings)
             {
@@ -65,7 +66,7 @@ namespace GnomesDay
         private void Paint(MeshGenerationContext context)
         {
             float w = hud.contentRect.width, h = hud.contentRect.height;
-            if (w < 10 || h < 10 || TrailFrontEnd.BlocksGameplay) return;
+            if (w < 10 || h < 10 || TrailFrontEnd.BlocksGameplay || GameUI.Active) return;
             Painter2D p = context.painter2D;
             // Initialize the vector context at the viewport origin before emitting curved paths.
             Rounded(p, new Rect(0, 0, 1, 1), .15f, Color.clear);

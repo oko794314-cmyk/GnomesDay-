@@ -18,7 +18,7 @@ namespace GnomesDay
         private const string Version = "прототип 0.3";
 
         // Worlds offered on the title screen; a world appears only when its scene is in the build settings.
-        private static readonly (string scene, string title, string about)[] Worlds =
+        public static readonly (string scene, string title, string about)[] Worlds =
         {
             ("ForestCamp", "Лісовий табір", "Старт біля наметів. Звідси жолудь вирушає вгору."),
             ("MistMarsh", "Туманне болото", "Руїни, верби й світляні гриби. Вночі світиться."),
@@ -58,6 +58,7 @@ namespace GnomesDay
                 return;
             }
             PrepareMenuFeedback();
+            GameUI.Create(this);
             SetMenu(true);
         }
 
@@ -97,7 +98,27 @@ namespace GnomesDay
             PlayerPrefs.Save();
         }
 
-        private void Play(bool resume)
+        // ---- API used by GameUI
+        public bool Started => started;
+        public bool HasSave => PlayerPrefs.HasKey(SaveKey);
+        public float FieldOfView => fieldOfView;
+        public void CloseMenu() { if (started) SetMenu(false); }
+        public void PlayClick() { if (buttonsAudio && clickSound) buttonsAudio.PlayOneShot(clickSound, .7f); }
+        public void SetSensitivity(float v) { Sensitivity = v; PlayerPrefs.SetFloat("GnomesDay.sensitivity", v); }
+        public void SetVolume(float v) { AudioListener.volume = volume = v; PlayerPrefs.SetFloat("GnomesDay.volume", v); }
+        public void SetFieldOfView(float v) { fieldOfView = v; PlayerPrefs.SetFloat("GnomesDay.fov", v); if (started && view) view.fieldOfView = v; }
+        public void Quit()
+        {
+            Save();
+            PlayerPrefs.Save();
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
+        public void Play(bool resume)
         {
             if (!resume && started)
             {
@@ -123,7 +144,7 @@ namespace GnomesDay
             Save();
         }
 
-        private void PlayWorld(string scene)
+        public void PlayWorld(string scene)
         {
             if (scene == SceneManager.GetActiveScene().name) { Play(false); return; }
             Time.timeScale = 1;
@@ -269,7 +290,7 @@ namespace GnomesDay
 
         private void OnGUI()
         {
-            if (!BlocksGameplay) return;
+            if (!BlocksGameplay || GameUI.Active) return;
             PrepareStyles();
             title ??= new GUIStyle(GUI.skin.label) { font = displayFont ? displayFont : GUI.skin.label.font,
                 alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold };

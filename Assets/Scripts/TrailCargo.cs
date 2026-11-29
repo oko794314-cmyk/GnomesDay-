@@ -21,6 +21,8 @@ namespace GnomesDay
         public bool HasPickupTarget => near && !hands;
         public Vector3 GripPoint => hands ? hands.transform.TransformPoint(Vector3.up * hands.gripHeight) : transform.position;
         public static bool InteractHeld => Input.GetKey(KeyCode.E);
+        // Another system (RowanInteractor) used this E press: no climbing until E is released.
+        public void ClaimInteract() => OwnsInteract = true;
         public ForageItem ItemAt(int slot) => slots[slot];
         public int Count
         {
@@ -223,7 +225,10 @@ namespace GnomesDay
             return true;
         }
 
-        private void ClickSlot(int slot, int button, int clicks)
+        public void CloseInventory() => InventoryOpen = false;
+        public void DemoOpenInventory() => InventoryOpen = true;
+
+        public void ClickSlot(int slot, int button, int clicks)
         {
             if (button == 1 && slots[slot] && slots[slot].kind == ForageItem.Kind.Chanterelle)
             {
@@ -311,7 +316,7 @@ namespace GnomesDay
 
         private void OnGUI()
         {
-            if (!rowan || !view || TrailFrontEnd.BlocksGameplay) return;
+            if (!rowan || !view || TrailFrontEnd.BlocksGameplay || GameUI.Active) return;
             hint ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontSize = 16, fontStyle = FontStyle.Bold };
             if (InventoryOpen)
             {

@@ -59,6 +59,18 @@ namespace GnomesDay
         private float coyote, jumpBuffer, bonkCooldown;
         private Vector3 groundNormal = Vector3.up, slide, pendingBonk;
         private float lungeTime;
+        // Gestures: reaching for a lever / rune, and pushing heavy blocks.
+        private float reachTime, pushTime = -9f, pushBlend;
+        private Vector3 reachPoint;
+        public bool IsPushing => Time.time - pushTime < .18f;
+        private const float ReachDuration = .55f;
+
+        public void Reach(Vector3 worldPoint)
+        {
+            reachPoint = worldPoint;
+            reachTime = ReachDuration;
+            Face(Vector3.ProjectOnPlane(worldPoint - transform.position, Vector3.up), 1f, 60f);
+        }
         public bool IsLunging => lungeTime > 0f;
         public float Stamina => stamina;
         public bool ShowStamina => climbing || mantling || stamina < .995f;
@@ -99,6 +111,7 @@ namespace GnomesDay
             puppet = gameObject.AddComponent<RowanPhysics>();
             puppet.Build(this);
             puppet.BalanceLost += OnBalanceLost;
+            if (!GetComponent<RowanInteractor>()) gameObject.AddComponent<RowanInteractor>();
             cargo = GetComponent<TrailCargo>();
             LoadMotion();
         }
@@ -271,7 +284,7 @@ namespace GnomesDay
                 recovery = .65f;
                 if (stamina <= 0) sprintExhausted = true;
             }
-            velocity = Vector3.MoveTowards(velocity, wish * (crouched ? 1.25f : sprint ? 4.8f : 2.65f),
+            velocity = Vector3.MoveTowards(velocity, wish * (IsPushing ? 1.45f : crouched ? 1.25f : sprint ? 4.8f : 2.65f),
                 dt * (grounded ? (wish.sqrMagnitude > .02f ? 13f : 17f) : 5f));
             if (wish.sqrMagnitude > .03f) Face(forward, dt, 11);
             if (grounded && vertical < 0) vertical = -2;
@@ -349,6 +362,21 @@ namespace GnomesDay
 
         private void OnControllerColliderHit(ControllerColliderHit hit)
         {
+            Rigidbody body = hit.rigidbody;
+            if (body && !body.isKinematic && Mathf.Abs(hit.normal.y) < .55f && !climbing)
+            {
+                // Lean into loose rigidbodies (push blocks, crates, logs): heavy things creep, light things slide.
+                Vector3 dir = Vector3.ProjectOnPlane(hit.moveDirection, Vector3.up);
+                if (dir.sqrMagnitude > .01f && velocity.sqrMagnitude > .04f)
+                {
+                    dir.Normalize();
+                    float target = Mathf.Lerp(1.6f, .75f, Mathf.InverseLerp(5f, 120f, body.mass));
+                    float along = Vector3.Dot(body.linearVelocity, dir);
+                    body.AddForceAtPosition(dir * (Mathf.Max(0f, target - along) * 9f), hit.point, ForceMode.Acceleration);
+                    pushTime = Time.time;
+                }
+                return;
+            }
             if (hit.normal.y > .2f)
             {
                 if (hit.moveDirection.y < -.3f) groundNormal = hit.normal;
@@ -557,7 +585,8 @@ namespace GnomesDay
 
             Vector3 local = transform.InverseTransformDirection(acceleration);
             float wallTilt = onWall && !mantling && wallNormal != Vector3.zero ? Mathf.Asin(Mathf.Clamp(wallNormal.y, -1, 1)) * Mathf.Rad2Deg * .85f : 0f;
-            Vector3 target = new Vector3(onWall ? -10f + wallTilt - (lungeTime > 0 ? 9f : 0f) : speed * .9f + local.z * .40f, 0, -local.x * .75f);
+            pushBlend = Mathf.MoveTowards(pushBlend, IsPushing && !onWall ? 1f : 0f, dt * 6f);
+            Vector3 target = new Vector3(pushBlend * 15f + (onWall ? -10f + wallTilt - (lungeTime > 0 ? 9f : 0f) : speed * .9f + local.z * .40f), 0, -local.x * .75f);
             lean = Vector3.SmoothDamp(lean, target, ref leanVelocity, .12f, 140f, dt);
             squashVelocity += (-145f * squash - 12f * squashVelocity) * dt;
             squash += squashVelocity * dt;
@@ -593,8 +622,18 @@ namespace GnomesDay
                 float locomotion = (1f - airBlend) * move;
                 ClipLeg(leftFoot, leftRest, 0, pose.Pos(RowanChannel.FootL), pose.Rot(RowanChannel.FootL), locomotion, grounded, dt);
                 ClipLeg(rightFoot, rightRest, 1, pose.Pos(RowanChannel.FootR), pose.Rot(RowanChannel.FootR), locomotion, grounded, dt);
-                SpringArm(leftArm, 0, pose.Rot(RowanChannel.ArmL), dt);
-                SpringArm(rightArm, 1, pose.Rot(RowanChannel.ArmR), dt);
+                Quaternion pushL = Quaternion.Euler(-76f, 0f, -10f), pushR = Quaternion.Euler(-76f, 0f, 10f);
+                SpringArm(leftArm, 0, Quaternion.Slerp(pose.Rot(RowanChannel.ArmL), pushL, pushBlend), dt);
+                SpringArm(rightArm, 1, Quaternion.Slerp(pose.Rot(RowanChannel.ArmR), pushR, pushBlend), dt);
+                if (reachTime > 0f)
+                {
+                    reachTime = Mathf.Max(0f, reachTime - dt);
+                    float w = Mathf.Sin(Mathf.PI * (1f - reachTime / ReachDuration));
+                    Vector3 offset = rightArm.parent.InverseTransformPoint(reachPoint) - rightArm.localPosition;
+                    offset.z = Mathf.Max(.12f, offset.z);
+                    Quaternion goal = Quaternion.FromToRotation(handAxes[1], offset);
+                    rightArm.localRotation = Quaternion.Slerp(rightArm.localRotation, goal, w * (1 - Mathf.Exp(-dt * 22f)));
+                }
                 if (cargo && cargo.HandsFull)
                 {
                     CarryArm(leftArm, 0, 1, dt);
