@@ -63,6 +63,10 @@ namespace GnomesDay.World
             }
             Summary = $"bridges {bridges}, ropes {ropes}, trees {trees}, mushrooms {shrooms}, routes A {botPaths['A'].Count} B {botPaths['B'].Count} C {botPaths['C'].Count} wp";
             Debug.Log("World map built: " + Summary);
+            uint hash = 2166136261;
+            foreach (char ch in Summary) hash = (hash ^ ch) * 16777619;
+            int worldHash = (int)hash;
+            GnomesDay.Net.NetSession.WorldHash = () => worldHash;
         }
 
         // ------------------------------------------------------------------ queries
