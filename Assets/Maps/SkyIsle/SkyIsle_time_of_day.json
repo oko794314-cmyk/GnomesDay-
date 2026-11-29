@@ -1,0 +1,141 @@
+{
+  "description": "Gnomes Day time-of-day presets (linear colours). Blend by 'night' 0..1.",
+  "presets": {
+    "day": {
+      "sun_elev": 50,
+      "sun_azim": 20,
+      "sun_energy": 4.5,
+      "sun_col": [
+        1.0,
+        0.86,
+        0.68
+      ],
+      "fill_energy": 0.5,
+      "fill_col": [
+        0.6,
+        0.75,
+        1.0
+      ],
+      "sky": [
+        [
+          0.35,
+          [
+            0.3,
+            0.62,
+            0.7
+          ]
+        ],
+        [
+          0.52,
+          [
+            0.78,
+            0.9,
+            0.92
+          ]
+        ],
+        [
+          0.65,
+          [
+            0.45,
+            0.66,
+            0.85
+          ]
+        ],
+        [
+          0.85,
+          [
+            0.08,
+            0.3,
+            0.66
+          ]
+        ]
+      ],
+      "sky_strength": 0.55,
+      "haze": 0.0013,
+      "haze_col": [
+        0.75,
+        0.88,
+        0.92
+      ],
+      "mist": 0.0,
+      "mist_col": [
+        0.85,
+        0.93,
+        0.97
+      ],
+      "glow": 1.5,
+      "lantern": 4.0,
+      "lantern_light": 40.0,
+      "fire_fly": 0.0,
+      "exposure": 0.0
+    },
+    "night": {
+      "sun_elev": 40,
+      "sun_azim": 160,
+      "sun_energy": 0.6,
+      "sun_col": [
+        0.55,
+        0.68,
+        1.0
+      ],
+      "fill_energy": 0.15,
+      "fill_col": [
+        0.35,
+        0.5,
+        1.0
+      ],
+      "sky": [
+        [
+          0.35,
+          [
+            0.03,
+            0.1,
+            0.14
+          ]
+        ],
+        [
+          0.52,
+          [
+            0.06,
+            0.12,
+            0.2
+          ]
+        ],
+        [
+          0.65,
+          [
+            0.03,
+            0.06,
+            0.14
+          ]
+        ],
+        [
+          0.85,
+          [
+            0.005,
+            0.01,
+            0.04
+          ]
+        ]
+      ],
+      "sky_strength": 0.6,
+      "haze": 0.0016,
+      "haze_col": [
+        0.4,
+        0.6,
+        0.8
+      ],
+      "mist": 0.0,
+      "mist_col": [
+        0.5,
+        0.7,
+        0.85
+      ],
+      "glow": 8.0,
+      "lantern": 9.0,
+      "lantern_light": 140.0,
+      "fire_fly": 9.0,
+      "exposure": 0.55
+    }
+  }
+}

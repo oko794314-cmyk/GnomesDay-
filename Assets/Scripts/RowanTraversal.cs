@@ -51,6 +51,27 @@ namespace GnomesDay
         private Vector3 safeGround;
         private readonly Vector3[] handAxes = new Vector3[2];
         public bool IsClimbing => climbing;
+        public bool IsMantling => mantling;
+        public float Balance => puppet != null ? 1f - Mathf.Clamp01(puppet.Stagger) : 1f;
+        // Movement feel: forgiving jump timing, short hops on a tapped Space, slipping on steep rock,
+        // and a comic face-plant when sprinting head-first into a wall.
+        private const float CoyoteTime = .12f, JumpBufferTime = .14f;
+        private float coyote, jumpBuffer, bonkCooldown;
+        private Vector3 groundNormal = Vector3.up, slide, pendingBonk;
+        private float lungeTime;
+        // Gestures: reaching for a lever / rune, and pushing heavy blocks.
+        private float reachTime, pushTime = -9f, pushBlend;
+        private Vector3 reachPoint;
+        public bool IsPushing => Time.time - pushTime < .18f;
+        private const float ReachDuration = .55f;
+
+        public void Reach(Vector3 worldPoint)
+        {
+            reachPoint = worldPoint;
+            reachTime = ReachDuration;
+            Face(Vector3.ProjectOnPlane(worldPoint - transform.position, Vector3.up), 1f, 60f);
+        }
+        public bool IsLunging => lungeTime > 0f;
         public float Stamina => stamina;
         public bool ShowStamina => climbing || mantling || stamina < .995f;
         public bool IsTumbling => puppet != null && puppet.Limp;
@@ -89,6 +110,8 @@ namespace GnomesDay
             fallingFrom = spawn.y;
             puppet = gameObject.AddComponent<RowanPhysics>();
             puppet.Build(this);
+            puppet.BalanceLost += OnBalanceLost;
+            if (!GetComponent<RowanInteractor>()) gameObject.AddComponent<RowanInteractor>();
             cargo = GetComponent<TrailCargo>();
             LoadMotion();
         }
@@ -130,16 +153,20 @@ namespace GnomesDay
             bool sprint = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
             bool grab = TrailCargo.InteractHeld && (!cargo || (!cargo.OwnsInteract && !cargo.HandsFull));
             bool jump = Input.GetKeyDown(KeyCode.Space);
+            bool jumpHeld = Input.GetKey(KeyCode.Space);
             if (cargo && cargo.InventoryOpen) { wish = Vector3.zero; input = Vector2.zero; grab = jump = sprint = false; }
 #if UNITY_EDITOR
             if (PreviewInput != null)
             {
                 (input, sprint, grab, jump) = PreviewInput();
                 wish = forward * input.y + right * input.x;
+                jumpHeld = true;
             }
 #endif
             bool grounded = capsule.isGrounded;
             Vector3 before = velocity;
+            coyote = grounded ? CoyoteTime : Mathf.Max(0f, coyote - dt);
+            jumpBuffer = jump ? JumpBufferTime : Mathf.Max(0f, jumpBuffer - dt);
             if (!grab && stamina > .24f) exhausted = false;
             recovery = Mathf.Max(0, recovery - dt);
             if (grounded && !climbing && recovery <= 0)
@@ -196,21 +223,37 @@ namespace GnomesDay
 #endif
             UpdateCrouch(grounded && crouchRequested, dt);
             jump &= !crouched;
-            if (grab && !crouched && !exhausted && !jump && FindWall(climbing ? -wallNormal : (wish.sqrMagnitude > .1f ? wish : transform.forward), out RaycastHit wall))
+            bool lunge = climbing && jump && input.y > .2f && stamina > .2f && lungeTime <= 0f;
+            if (grab && !crouched && !exhausted && (!jump || lunge) &&
+                FindClimb(climbing ? -wallNormal : (wish.sqrMagnitude > .1f ? wish : transform.forward), out Vector3 surfaceNormal, out float wallDistance))
             {
                 if (!climbing) System.Array.Clear(planted, 0, planted.Length);
                 climbing = true;
-                wallNormal = wall.normal;
-                Vector3 tangent = Vector3.Cross(Vector3.up, -wallNormal).normalized;
+                // Smooth the averaged normal so bumpy rock does not make Rowan jitter.
+                wallNormal = wallNormal == Vector3.zero ? surfaceNormal : Vector3.Slerp(wallNormal, surfaceNormal, 1 - Mathf.Exp(-dt * 14f)).normalized;
+                Vector3 upAlong = Vector3.ProjectOnPlane(Vector3.up, wallNormal).normalized;
+                Vector3 tangent = Vector3.Cross(upAlong, -wallNormal).normalized;
                 velocity = Vector3.zero;
                 vertical = 0;
                 Face(-wallNormal, dt, 16);
-                Vector3 travel = tangent * input.x * 1.25f + Vector3.up * input.y * 1.55f;
-                float separation = wall.distance - capsule.radius - .035f;
+                // Slabs are quick, vertical rock is normal, overhangs are slow and expensive.
+                float steepness = wallNormal.y;
+                float pace = steepness >= 0 ? Mathf.Lerp(1f, 1.35f, steepness / .78f) : Mathf.Lerp(1f, .55f, -steepness / .45f);
+                if (lunge)
+                {
+                    lungeTime = .26f;
+                    stamina -= .16f;
+                    squashVelocity -= 1.3f;
+                }
+                lungeTime = Mathf.Max(0f, lungeTime - dt);
+                float burst = lungeTime > 0f ? 3.6f * Mathf.Sin(Mathf.PI * lungeTime / .26f) : 0f;
+                Vector3 travel = (tangent * input.x * 1.25f + upAlong * input.y * 1.55f) * pace + upAlong * burst;
+                float separation = wallDistance - capsule.radius - .035f;
                 capsule.Move((travel - wallNormal * Mathf.Clamp(separation * 12f, -2f, 2f)) * dt);
                 fallingFrom = transform.position.y;
-                climbPhase += travel.magnitude * dt * 8f;
-                stamina = Mathf.MoveTowards(stamina, 0, dt * Mathf.Lerp(.11f, .26f, input.magnitude) * LoadFactor);
+                climbPhase += (travel.magnitude + burst * .5f) * dt * 8f;
+                float strain = steepness >= 0 ? Mathf.Lerp(1f, .55f, steepness / .78f) : Mathf.Lerp(1f, 1.7f, -steepness / .45f);
+                stamina = Mathf.MoveTowards(stamina, 0, dt * Mathf.Lerp(.11f, .26f, input.magnitude) * strain * LoadFactor);
                 recovery = .9f;
                 if (stamina <= 0)
                 {
@@ -228,9 +271,11 @@ namespace GnomesDay
             if (climbing && jump)
             {
                 vertical = 5.1f;
-                velocity = wallNormal * 2.4f;
+                velocity = Vector3.ProjectOnPlane(wallNormal, Vector3.up).normalized * 2.4f;
             }
+            if (climbing) wallNormal = Vector3.zero;
             climbing = false;
+            lungeTime = 0f;
             if (!sprint && stamina > .17f) sprintExhausted = false;
             sprint = sprint && !crouched && !sprintExhausted && stamina > 0 && wish.sqrMagnitude > .08f;
             if (sprint && grounded)
@@ -239,20 +284,40 @@ namespace GnomesDay
                 recovery = .65f;
                 if (stamina <= 0) sprintExhausted = true;
             }
-            velocity = Vector3.MoveTowards(velocity, wish * (crouched ? 1.25f : sprint ? 4.8f : 2.65f),
+            velocity = Vector3.MoveTowards(velocity, wish * (IsPushing ? 1.45f : crouched ? 1.25f : sprint ? 4.8f : 2.65f),
                 dt * (grounded ? (wish.sqrMagnitude > .02f ? 13f : 17f) : 5f));
             if (wish.sqrMagnitude > .03f) Face(forward, dt, 11);
             if (grounded && vertical < 0) vertical = -2;
             if (grounded) fallingFrom = transform.position.y;
             else fallingFrom = Mathf.Max(fallingFrom, transform.position.y);
-            if (grounded && jump && stamina >= .075f)
+            if (coyote > 0f && jumpBuffer > 0f && !crouched && vertical <= .1f && stamina >= .075f)
             {
+                coyote = jumpBuffer = 0f;
                 vertical = 6.6f;
                 squashVelocity -= 1.15f;
                 stamina = Mathf.Max(0, stamina - .075f);
                 recovery = Mathf.Max(recovery, .44f);
             }
-            vertical = Mathf.Max(-26, vertical - 21f * dt);
+            // Releasing Space early cuts the rise short; holding it gives the full jump.
+            float gravity = !jumpHeld && vertical > 0f ? 21f * 2.1f : 21f;
+            vertical = Mathf.Max(-26, vertical - gravity * dt);
+            // Steep rock (steeper than the controller's slope limit) cannot be stood on: Rowan slides off it,
+            // and a long slide ends in a tumble.
+            bool steep = grounded && groundNormal.y < .72f && groundNormal.y > .2f && !crouched;
+            if (steep)
+            {
+                Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, groundNormal).normalized;
+                slide += downhill * (9.81f * Mathf.Sqrt(1f - groundNormal.y * groundNormal.y) * .8f * dt);
+                slide = Vector3.ClampMagnitude(slide, 9f);
+                if (slide.magnitude > 6.6f)
+                {
+                    Vector3 push = slide;
+                    slide = Vector3.zero;
+                    BeginTumble(push + Vector3.up, 5f);
+                    return;
+                }
+            }
+            else slide = Vector3.MoveTowards(slide, Vector3.zero, dt * (grounded ? 16f : 3f));
             if (!grounded && vertical < -8.3f)
             {
                 float drop = fallingFrom - transform.position.y;
@@ -266,7 +331,17 @@ namespace GnomesDay
                 }
             }
             UpdateUnevenFootSupport(dt, grounded, vertical > 0.2f);
-            CollisionFlags hit = capsule.Move((velocity + ledgeDrift + Vector3.up * vertical) * dt);
+            groundNormal = Vector3.up;
+            pendingBonk = Vector3.zero;
+            CollisionFlags hit = capsule.Move((velocity + ledgeDrift + slide + Vector3.up * vertical) * dt);
+            if (pendingBonk != Vector3.zero)
+            {
+                bonkCooldown = Time.time + 1.2f;
+                squashVelocity += 1.6f;
+                BeginTumble(pendingBonk + Vector3.up * 1.7f, 5.5f);
+                velocity = Vector3.zero;
+                return;
+            }
             bool landed = (hit & CollisionFlags.Below) != 0;
             if (!grounded && landed && vertical < -3)
             {
@@ -284,6 +359,47 @@ namespace GnomesDay
             Pose((velocity - before) / dt, dt, landed, false);
             if (landed && sprint && velocity.magnitude > 3.2f) EmitDust();
         }
+
+        private void OnControllerColliderHit(ControllerColliderHit hit)
+        {
+            Rigidbody body = hit.rigidbody;
+            if (body && !body.isKinematic && Mathf.Abs(hit.normal.y) < .55f && !climbing)
+            {
+                // Lean into loose rigidbodies (push blocks, crates, logs): heavy things creep, light things slide.
+                Vector3 dir = Vector3.ProjectOnPlane(hit.moveDirection, Vector3.up);
+                if (dir.sqrMagnitude > .01f && velocity.sqrMagnitude > .04f)
+                {
+                    dir.Normalize();
+                    float target = Mathf.Lerp(1.6f, .75f, Mathf.InverseLerp(5f, 120f, body.mass));
+                    float along = Vector3.Dot(body.linearVelocity, dir);
+                    body.AddForceAtPosition(dir * (Mathf.Max(0f, target - along) * 9f), hit.point, ForceMode.Acceleration);
+                    pushTime = Time.time;
+                }
+                return;
+            }
+            if (hit.normal.y > .2f)
+            {
+                if (hit.moveDirection.y < -.3f) groundNormal = hit.normal;
+                return;
+            }
+            if (climbing || mantling || crouched || IsTumbling || Time.time < bonkCooldown) return;
+            if (hit.normal.y < -.4f) return;
+            // Only a full-speed, head-on sprint into a wall knocks Rowan over.
+            float into = -Vector3.Dot(velocity, hit.normal);
+            if (into > 4.1f && Vector3.Dot(transform.forward, -hit.normal) > .8f)
+                pendingBonk = hit.normal * (into * .5f);
+        }
+
+        private void OnBalanceLost(Vector3 push)
+        {
+            if (IsTumbling || climbing || mantling) return;
+            Vector3 direction = Vector3.ProjectOnPlane(push, Vector3.up);
+            if (direction.sqrMagnitude < .01f) direction = -transform.forward;
+            BeginTumble(velocity * .6f + direction.normalized * 1.6f + Vector3.up * 1.2f, 4.5f);
+        }
+
+        // Knock Rowan around from gameplay code (thrown acorn, another gnome, a falling branch).
+        public void Shove(Vector3 velocityChange, float balanceCost = .5f) => puppet.Push(velocityChange, balanceCost);
 
         private void ApplyFallDamage(float drop)
         {
@@ -312,6 +428,8 @@ namespace GnomesDay
         private void ResetCrouchAndContacts()
         {
             ledgeDrift = Vector3.zero;
+            slide = pendingBonk = Vector3.zero;
+            groundNormal = Vector3.up;
             airborneTumble = crouched = false;
             crouchBlend = 0f;
             capsule.height = standingHeight;
@@ -323,6 +441,45 @@ namespace GnomesDay
         {
             Vector3 axis = Vector3.Cross(Vector3.up, Vector3.ProjectOnPlane(impulse, Vector3.up)).normalized;
             puppet.Drop(impulse, (axis.sqrMagnitude > .01f ? axis : transform.right) * spin);
+        }
+
+        // PEAK-style grip: any solid, static surface can be held unless it is marked NoClimb. A 3x3 fan of rays
+        // around the chest averages the surface normal, so bumpy rock, roots and slabs all read as one face.
+        private bool FindClimb(Vector3 direction, out Vector3 normal, out float distance)
+        {
+            normal = Vector3.zero; distance = 0f;
+            direction = Vector3.ProjectOnPlane(direction, Vector3.up);
+            if (direction.sqrMagnitude < 1e-4f) direction = transform.forward;
+            direction.Normalize();
+            Vector3 side = Vector3.Cross(Vector3.up, direction).normalized;
+            Vector3 origin = transform.position + Vector3.up * .84f;
+            int hits = 0;
+            float nearest = 9f;
+            Vector3 sum = Vector3.zero;
+            for (int i = -1; i <= 1; i++)
+            for (int j = -1; j <= 1; j++)
+            {
+                Vector3 o = origin + side * (i * .2f) + Vector3.up * (j * .3f);
+                // lower rays tilt down a little so they also find slabs that lean away
+                Vector3 d = (direction + Vector3.down * (j < 0 ? .35f : 0f)).normalized;
+                if (!Physics.Raycast(o, d, out RaycastHit hit, .95f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) continue;
+                if (!Climbable(hit.collider)) continue;
+                hits++;
+                sum += hit.normal;
+                if (j == 0) nearest = Mathf.Min(nearest, hit.distance);
+            }
+            if (hits < 3 || nearest > .9f) return false;
+            normal = (sum / hits).normalized;
+            distance = nearest;
+            // floor-like faces are walked on, ceilings cannot be held
+            return normal.y < .78f && normal.y > -.45f;
+        }
+
+        public static bool Climbable(Collider c)
+        {
+            if (!c || c.isTrigger) return false;
+            if (c.attachedRigidbody && !c.attachedRigidbody.isKinematic) return false;
+            return c.GetComponentInParent<NoClimb>() == null;
         }
 
         private bool FindWall(Vector3 direction, out RaycastHit hit)
@@ -360,6 +517,7 @@ namespace GnomesDay
         private Vector3 bodyPosSmooth, bodyScaleSmooth = Vector3.one;
         private Quaternion bodyRotSmooth = Quaternion.identity;
         private bool bodySmoothReady;
+        private float lastYaw;
 
         private void LoadMotion()
         {
@@ -401,6 +559,13 @@ namespace GnomesDay
 
             pose.Clear();
             float move = Mathf.Clamp01(speed / 1.1f);
+            // Turning on the spot shuffles the feet instead of sliding them round.
+            float yaw = transform.eulerAngles.y;
+            float yawRate = Mathf.DeltaAngle(lastYaw, yaw) / dt;
+            lastYaw = yaw;
+            float turnStep = grounded && !onWall ? Mathf.Clamp01((Mathf.Abs(yawRate) - 35f) / 150f) * (1f - move) : 0f;
+            if (turnStep > 0f) phase += Mathf.Abs(yawRate) * Mathf.Deg2Rad * dt * 2.2f;
+            move = Mathf.Max(move, turnStep * .7f);
             float runK = Mathf.InverseLerp(3.0f, 4.6f, speed);
             if (mantling) motion.Blend(mantleClip, mantleTime, 1f, ref pose);
             else if (onWall) motion.Blend(climbClip, climbPhase / Tau, 1f, ref pose);
@@ -419,7 +584,9 @@ namespace GnomesDay
                 motion.Additive(landClip, landTime / landClip.duration, landStrength * (1f - airBlend), ref pose);
 
             Vector3 local = transform.InverseTransformDirection(acceleration);
-            Vector3 target = new Vector3(onWall ? -10f : speed * .9f + local.z * .40f, 0, -local.x * .75f);
+            float wallTilt = onWall && !mantling && wallNormal != Vector3.zero ? Mathf.Asin(Mathf.Clamp(wallNormal.y, -1, 1)) * Mathf.Rad2Deg * .85f : 0f;
+            pushBlend = Mathf.MoveTowards(pushBlend, IsPushing && !onWall ? 1f : 0f, dt * 6f);
+            Vector3 target = new Vector3(pushBlend * 15f + (onWall ? -10f + wallTilt - (lungeTime > 0 ? 9f : 0f) : speed * .9f + local.z * .40f), 0, -local.x * .75f);
             lean = Vector3.SmoothDamp(lean, target, ref leanVelocity, .12f, 140f, dt);
             squashVelocity += (-145f * squash - 12f * squashVelocity) * dt;
             squash += squashVelocity * dt;
@@ -455,8 +622,18 @@ namespace GnomesDay
                 float locomotion = (1f - airBlend) * move;
                 ClipLeg(leftFoot, leftRest, 0, pose.Pos(RowanChannel.FootL), pose.Rot(RowanChannel.FootL), locomotion, grounded, dt);
                 ClipLeg(rightFoot, rightRest, 1, pose.Pos(RowanChannel.FootR), pose.Rot(RowanChannel.FootR), locomotion, grounded, dt);
-                SpringArm(leftArm, 0, pose.Rot(RowanChannel.ArmL), dt);
-                SpringArm(rightArm, 1, pose.Rot(RowanChannel.ArmR), dt);
+                Quaternion pushL = Quaternion.Euler(-76f, 0f, -10f), pushR = Quaternion.Euler(-76f, 0f, 10f);
+                SpringArm(leftArm, 0, Quaternion.Slerp(pose.Rot(RowanChannel.ArmL), pushL, pushBlend), dt);
+                SpringArm(rightArm, 1, Quaternion.Slerp(pose.Rot(RowanChannel.ArmR), pushR, pushBlend), dt);
+                if (reachTime > 0f)
+                {
+                    reachTime = Mathf.Max(0f, reachTime - dt);
+                    float w = Mathf.Sin(Mathf.PI * (1f - reachTime / ReachDuration));
+                    Vector3 offset = rightArm.parent.InverseTransformPoint(reachPoint) - rightArm.localPosition;
+                    offset.z = Mathf.Max(.12f, offset.z);
+                    Quaternion goal = Quaternion.FromToRotation(handAxes[1], offset);
+                    rightArm.localRotation = Quaternion.Slerp(rightArm.localRotation, goal, w * (1 - Mathf.Exp(-dt * 22f)));
+                }
                 if (cargo && cargo.HandsFull)
                 {
                     CarryArm(leftArm, 0, 1, dt);
@@ -585,7 +762,7 @@ namespace GnomesDay
             Vector3 probe = transform.TransformPoint(new Vector3(side * (hand ? .34f : .19f),
                 (hand ? 1.02f : .29f) + Mathf.Sin(cycle) * (hand ? .23f : .15f), -.18f));
             Vector3 target = probe - wallNormal * .45f;
-            if (Physics.Raycast(probe, -wallNormal, out RaycastHit grip, .95f) && grip.collider.GetComponentInParent<ClimbSurface>() != null)
+            if (Physics.Raycast(probe, -wallNormal, out RaycastHit grip, .95f) && Climbable(grip.collider))
                 target = grip.point + grip.normal * (hand ? .042f : .084f);
             float reach = hand ? .43f : .38f;
             if (!planted[index] || Vector3.Distance(holds[index], limb.position) > reach + .10f || lift > .21f)

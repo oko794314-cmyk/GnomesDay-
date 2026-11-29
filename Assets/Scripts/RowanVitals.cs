@@ -25,6 +25,7 @@ namespace GnomesDay
             rowan = GetComponent<RowanTraversal>();
             cargo = GetComponent<TrailCargo>();
             shownStamina = rowan.Stamina;
+            if (GameUI.Active) return; // the new UI Toolkit HUD replaces this painter
             settings = panelAsset;
             if (!settings)
             {
@@ -65,7 +66,7 @@ namespace GnomesDay
         private void Paint(MeshGenerationContext context)
         {
             float w = hud.contentRect.width, h = hud.contentRect.height;
-            if (w < 10 || h < 10 || TrailFrontEnd.BlocksGameplay) return;
+            if (w < 10 || h < 10 || TrailFrontEnd.BlocksGameplay || GameUI.Active) return;
             Painter2D p = context.painter2D;
             // Initialize the vector context at the viewport origin before emitting curved paths.
             Rounded(p, new Rect(0, 0, 1, 1), .15f, Color.clear);
@@ -108,6 +109,11 @@ namespace GnomesDay
                 }
             }
             Vector2 aim = new Vector2(w * .5f, h * .5f);
+            // Balance: appears only while Rowan is wobbling after a knock, so the player can read a near-fall.
+            float balance = rowan.Balance;
+            if (balance < .93f && !rowan.IsTumbling)
+                Bar(p, aim.x - 34 * s, aim.y + 40 * s, 68 * s, 6 * s, balance,
+                    Color.Lerp(new Color(.90f, .30f, .22f), new Color(.95f, .80f, .38f), balance));
             if (cargo && cargo.HasPickupTarget)
             {
                 Tile(p, new Rect(aim.x - 13 * s, aim.y + 10 * s, 26 * s, 24 * s), 6 * s, true);

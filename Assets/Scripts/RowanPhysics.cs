@@ -22,9 +22,17 @@ namespace GnomesDay
         private Transform puppet;
         private CharacterController controller;
         private float downTime, recoveryTime;
+        private const float RecoveryDuration = .62f;
+        private const float TorsoStiffness = 30f;
+        private RowanTraversal owner;
+        // Active ragdoll balance: knocks, shoves and a torso pushed far from its pose fill this up.
+        // Past 1 the gnome loses his footing and RowanTraversal switches to the limp ragdoll.
+        private float stagger;
+        public float Stagger => stagger;
+        public event System.Action<Vector3> BalanceLost;
         public bool Limp { get; private set; }
         public bool Recovering => recoveryTime > 0f;
-        public float RecoveryProgress => 1f - recoveryTime / .48f;
+        public float RecoveryProgress => 1f - recoveryTime / RecoveryDuration;
         public Vector3 TorsoPosition => parts[0].body.position;
         public Transform HeadSkin { get; private set; }
         public Transform PackSkin { get; private set; }
@@ -48,9 +56,12 @@ namespace GnomesDay
 
         public void Build(RowanTraversal rowan)
         {
+            owner = rowan;
             controller = rowan.GetComponent<CharacterController>();
             puppet = new GameObject("Rowan / physics bodies").transform;
-            var torso = Create(rowan.body, 5f, new Vector3(0, .24f, 0), new Vector3(.66f, .87f, .65f), 0, 0);
+            // The torso is a live body too (active ragdoll): strong muscles pull it to the animated pose, but the
+            // world can shove, bump and tip it. Head and pack ride on the torso skin.
+            var torso = Create(rowan.body, 5f, new Vector3(0, .24f, 0), new Vector3(.66f, .87f, .65f), TorsoStiffness, 0);
             var armLeft = Create(rowan.leftArm, .55f, new Vector3(.108f, -.187f, 0), new Vector3(.20f, .43f, .20f), 21, 1);
             var armRight = Create(rowan.rightArm, .55f, new Vector3(-.108f, -.187f, 0), new Vector3(.20f, .43f, .20f), 21, 1);
             var footLeft = Create(rowan.leftFoot, .78f, new Vector3(0, -.051f, .046f), new Vector3(.26f, .32f, .42f), 28, 2);
@@ -61,6 +72,7 @@ namespace GnomesDay
             Attach(footRight, torso, 43);
             foreach (Part a in parts)
             {
+                a.body.gameObject.AddComponent<RowanContact>().owner = this;
                 var collider = a.body.GetComponent<Collider>();
                 Physics.IgnoreCollision(collider, controller);
                 foreach (Part b in parts)
@@ -74,9 +86,9 @@ namespace GnomesDay
             go.transform.SetParent(puppet, false);
             go.transform.SetPositionAndRotation(target.position, target.rotation);
             var body = go.AddComponent<Rigidbody>();
-            body.mass = mass; body.useGravity = false; body.isKinematic = stiffness == 0;
+            body.mass = mass; body.useGravity = false; body.isKinematic = false;
             body.interpolation = RigidbodyInterpolation.Interpolate;
-            body.collisionDetectionMode = body.isKinematic ? CollisionDetectionMode.ContinuousSpeculative : CollisionDetectionMode.ContinuousDynamic;
+            body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             body.maxAngularVelocity = 17;
             body.solverIterations = 12;
             var capsule = go.AddComponent<CapsuleCollider>();
@@ -95,9 +107,9 @@ namespace GnomesDay
             {
                 if (child.GetComponent<MeshRenderer>())
                     child.SetParent(visual, true);
-                else if (stiffness == 0 && child == GetComponent<RowanTraversal>().head)
+                else if (parts.Count == 0 && child == GetComponent<RowanTraversal>().head)
                     HeadSkin = TransferAccessory(child, visual);
-                else if (stiffness == 0 && child == GetComponent<RowanTraversal>().pack)
+                else if (parts.Count == 0 && child == GetComponent<RowanTraversal>().pack)
                     PackSkin = TransferAccessory(child, visual);
             }
             var part = new Part { target = target, body = body, visual = visual, stiffness = stiffness, previousTarget = target.position };
@@ -144,6 +156,10 @@ namespace GnomesDay
             joint.xMotion = joint.yMotion = joint.zMotion = limp || part.mounted ? ConfigurableJointMotion.Locked : ConfigurableJointMotion.Free;
             joint.angularXMotion = joint.angularYMotion = joint.angularZMotion =
                 limp ? ConfigurableJointMotion.Limited : ConfigurableJointMotion.Free;
+            // While limp the limbs keep a little muscle tone, so they flop but do not fold into the body.
+            joint.rotationDriveMode = RotationDriveMode.Slerp;
+            joint.slerpDrive = new JointDrive { positionSpring = limp ? 26f : 0f, positionDamper = limp ? 2.6f : 0f, maximumForce = 60f };
+            joint.targetRotation = Quaternion.identity;
         }
 
         private void FixedUpdate()
@@ -152,7 +168,7 @@ namespace GnomesDay
             if (Recovering)
             {
                 recoveryTime = Mathf.Max(0, recoveryTime - Time.fixedDeltaTime);
-                float t = Mathf.SmoothStep(0, 1, 1 - recoveryTime / .48f);
+                float t = Mathf.SmoothStep(0, 1, 1 - recoveryTime / RecoveryDuration);
                 foreach (Part p in parts)
                 {
                     p.body.MovePosition(Vector3.Lerp(p.recoveryPosition, p.target.position, t));
@@ -163,21 +179,24 @@ namespace GnomesDay
                     foreach (Part p in parts)
                     {
                         if (p.joint) SetJoint(p, false);
-                        p.body.isKinematic = p.stiffness == 0;
+                        p.body.isKinematic = false;
+                        p.body.linearVelocity = p.body.angularVelocity = Vector3.zero;
                     }
                 return;
             }
+            float dt = Time.fixedDeltaTime;
+            stagger = Mathf.MoveTowards(stagger, 0f, dt * .55f);
             foreach (Part p in parts)
             {
                 p.visual.localScale = p.target.lossyScale;
-                if (p.stiffness == 0)
-                {
-                    p.body.MovePosition(p.target.position);
-                    p.body.MoveRotation(p.target.rotation);
-                    continue;
-                }
                 Vector3 delta = p.target.position - p.body.position;
                 if (delta.sqrMagnitude > 2.25f) { Snap(p); continue; }
+                if (p == parts[0] && CanStagger)
+                {
+                    // A torso pushed well away from its pose (a wall corner, a log, a shove) costs balance.
+                    float drift = delta.magnitude / Mathf.Max(.01f, transform.lossyScale.y);
+                    if (drift > .2f) AddStagger((drift - .2f) * dt * 9f, -delta);
+                }
                 float damping = 1.72f * p.stiffness;
                 Vector3 targetVelocity = Vector3.ClampMagnitude((p.target.position - p.previousTarget) / Time.fixedDeltaTime, 8f);
                 p.previousTarget = p.target.position;
@@ -192,8 +211,37 @@ namespace GnomesDay
             }
         }
 
+        private bool CanStagger => owner && !owner.IsClimbing && !owner.IsMantling && !Limp && !Recovering;
+
+        // Called by RowanContact when another body hits one of Rowan's parts.
+        internal void Impact(Rigidbody part, Collision collision)
+        {
+            if (!CanStagger || collision.rigidbody == null || collision.rigidbody.isKinematic) return;
+            float kick = collision.impulse.magnitude / part.mass;
+            if (kick < 1.6f) return;
+            AddStagger((kick - 1.6f) * .32f, -collision.relativeVelocity * .6f);
+        }
+
+        // External shove (thrown item, another gnome, a blast...). Balance is lost when stagger passes 1.
+        public void Push(Vector3 velocityChange, float balanceCost = .5f)
+        {
+            if (Limp) return;
+            foreach (Part p in parts) p.body.AddForce(velocityChange * (p == parts[0] ? 1f : 1.35f), ForceMode.VelocityChange);
+            AddStagger(balanceCost, velocityChange);
+        }
+
+        private void AddStagger(float amount, Vector3 direction)
+        {
+            if (!CanStagger) return;
+            stagger += amount;
+            if (stagger < 1f) return;
+            stagger = 0f;
+            BalanceLost?.Invoke(direction);
+        }
+
         public void Drop(Vector3 velocity, Vector3 torque)
         {
+            stagger = 0f;
             Limp = true;
             downTime = 0;
             recoveryTime = 0;
@@ -224,7 +272,7 @@ namespace GnomesDay
             if (downTime < .63f) return false;
             if (!Physics.Raycast(torso.worldCenterOfMass + Vector3.up * .20f, Vector3.down, out RaycastHit hit, 1.5f))
                 return downTime > 3f;
-            if (downTime < 1.4f && torso.linearVelocity.sqrMagnitude > .95f) return false;
+            if (downTime < 1.6f && (torso.linearVelocity.sqrMagnitude > .95f || torso.angularVelocity.sqrMagnitude > 9f)) return false;
             if (hit.normal.y > .65f)
             {
                 Vector3 candidate = hit.point + Vector3.up * .045f;
@@ -249,17 +297,17 @@ namespace GnomesDay
             transform.position = ground;
             controller.enabled = true;
             Limp = false;
-            recoveryTime = .48f;
+            recoveryTime = RecoveryDuration;
         }
 
         public void ResetPose()
         {
-            Limp = false; recoveryTime = 0;
+            Limp = false; recoveryTime = 0; stagger = 0;
             foreach (Part p in parts)
             {
                 if (p.joint) SetJoint(p, false);
                 p.body.useGravity = false;
-                p.body.isKinematic = p.stiffness == 0;
+                p.body.isKinematic = false;
                 Snap(p);
             }
         }
@@ -278,6 +326,15 @@ namespace GnomesDay
         {
             if (puppet) Destroy(puppet.gameObject);
         }
+    }
+
+    // Forwards collisions of a Rowan body part to the balance model.
+    public sealed class RowanContact : MonoBehaviour
+    {
+        public RowanPhysics owner;
+        private Rigidbody body;
+        private void Awake() => body = GetComponent<Rigidbody>();
+        private void OnCollisionEnter(Collision collision) { if (owner) owner.Impact(body, collision); }
     }
 
     [DefaultExecutionOrder(-100)]

@@ -12,7 +12,20 @@ namespace GnomesDay
         public static bool BlocksGameplay { get; private set; }
         public static float Sensitivity { get; private set; } = 1;
         private bool started, options, playOptions;
-        private GUIStyle title, subtitle, button, small;
+        private GUIStyle title, subtitle, button, small, tagline, worldTitle, worldText, hint;
+        private Texture2D shade, acorn;
+        private float fieldOfView = 66;
+        private const string Version = "прототип 0.3";
+
+        // Worlds offered on the title screen; a world appears only when its scene is in the build settings.
+        public static readonly (string scene, string title, string about)[] Worlds =
+        {
+            ("ForestCamp", "Лісовий табір", "Старт біля наметів. Звідси жолудь вирушає вгору."),
+            ("MistMarsh", "Туманне болото", "Руїни, верби й світляні гриби. Вночі світиться."),
+            ("SkyIsle", "Небесний острів", "Вершина: велике дерево над водою, мости й хатинки."),
+            ("HeartwoodRoute", "Шлях Серцедерева", "Сюжетна стежка до старого дуба."),
+            ("JuniperTrail", "Ялівцева стежка", "Тренування: стрибки, лазіння, падіння."),
+        };
         private float volume;
         private Camera view;
         private AudioSource buttonsAudio;
@@ -37,6 +50,7 @@ namespace GnomesDay
         {
             view = GetComponent<Camera>();
             Sensitivity = PlayerPrefs.GetFloat("GnomesDay.sensitivity", 1);
+            fieldOfView = PlayerPrefs.GetFloat("GnomesDay.fov", 66);
             AudioListener.volume = volume = PlayerPrefs.GetFloat("GnomesDay.volume", .85f);
             if (Application.isBatchMode)
             {
@@ -44,6 +58,7 @@ namespace GnomesDay
                 return;
             }
             PrepareMenuFeedback();
+            GameUI.Create(this);
             SetMenu(true);
         }
 
@@ -56,6 +71,7 @@ namespace GnomesDay
             Cursor.lockState = open ? CursorLockMode.None : CursorLockMode.Locked;
             Cursor.visible = open;
             if (!open) options = playOptions = false;
+            page = Page.Main;
         }
 
         private void Update()
@@ -82,7 +98,27 @@ namespace GnomesDay
             PlayerPrefs.Save();
         }
 
-        private void Play(bool resume)
+        // ---- API used by GameUI
+        public bool Started => started;
+        public bool HasSave => PlayerPrefs.HasKey(SaveKey);
+        public float FieldOfView => fieldOfView;
+        public void CloseMenu() { if (started) SetMenu(false); }
+        public void PlayClick() { if (buttonsAudio && clickSound) buttonsAudio.PlayOneShot(clickSound, .7f); }
+        public void SetSensitivity(float v) { Sensitivity = v; PlayerPrefs.SetFloat("GnomesDay.sensitivity", v); }
+        public void SetVolume(float v) { AudioListener.volume = volume = v; PlayerPrefs.SetFloat("GnomesDay.volume", v); }
+        public void SetFieldOfView(float v) { fieldOfView = v; PlayerPrefs.SetFloat("GnomesDay.fov", v); if (started && view) view.fieldOfView = v; }
+        public void Quit()
+        {
+            Save();
+            PlayerPrefs.Save();
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
+        public void Play(bool resume)
         {
             if (!resume && started)
             {
@@ -103,8 +139,17 @@ namespace GnomesDay
                 }
             }
             started = true;
+            view.fieldOfView = fieldOfView;
             SetMenu(false);
             Save();
+        }
+
+        public void PlayWorld(string scene)
+        {
+            if (scene == SceneManager.GetActiveScene().name) { Play(false); return; }
+            Time.timeScale = 1;
+            PlayerPrefs.SetInt("GnomesDay.startNew", 1);
+            SceneManager.LoadScene(scene);
         }
 
         private void Start()
@@ -114,6 +159,7 @@ namespace GnomesDay
                 PlayerPrefs.DeleteKey("GnomesDay.startNew");
                 // Start() before the cargo Start() is safe because a fresh run has an empty pack.
                 started = true;
+                view.fieldOfView = PlayerPrefs.GetFloat("GnomesDay.fov", 66);
                 SetMenu(false);
             }
         }
@@ -125,6 +171,11 @@ namespace GnomesDay
             if (clickSound) Destroy(clickSound);
             if (timber) Destroy(timber);
             if (displayFont) Destroy(displayFont);
+            if (shade) Destroy(shade);
+            if (acorn) Destroy(acorn);
+            if (pill) Destroy(pill);
+            if (knob) Destroy(knob);
+            if (edgeShade) Destroy(edgeShade);
         }
 
         private void PrepareMenuFeedback()
@@ -159,63 +210,129 @@ namespace GnomesDay
             }
             timber.SetPixels32(colors);
             timber.Apply(false, true);
+            // Soft dark wash behind the menu column, fading to the sides so the world stays visible.
+            shade = new Texture2D(256, 4, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int x = 0; x < 256; x++)
+            {
+                float u = Mathf.Abs(x / 255f - .5f) * 2f;
+                float a = Mathf.SmoothStep(.62f, 0f, u);
+                for (int y = 0; y < 4; y++) shade.SetPixel(x, y, new Color(.035f, .03f, .028f, a));
+            }
+            shade.Apply(false, true);
+            acorn = MakeAcorn(96);
             if (System.Array.Exists(Font.GetOSInstalledFontNames(), name => name == "Georgia"))
                 displayFont = Font.CreateDynamicFontFromOSFont("Georgia", 64);
         }
 
+        // ---------------------------------------------------------------- title / pause screen
+        // Left column with the logo and big rounded clay buttons; sub-pages (worlds, settings) open as a panel on
+        // the right so the column never jumps around. Everything is generated at runtime, no texture assets needed.
+        private Texture2D pill, edgeShade, knob;
+        private GUIStyle pillStyle, sliderStyle, thumbStyle, cardTitle, cardText, cardTag, columnButton, sectionTitle;
+        private enum Page { Main, Worlds, Settings }
+        private Page page;
+
+        private static Texture2D MakePill(int size, float radius)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float dx = Mathf.Max(0, Mathf.Abs(x + .5f - size * .5f) - (size * .5f - radius));
+                float dy = Mathf.Max(0, Mathf.Abs(y + .5f - size * .5f) - (size * .5f - radius));
+                float d = Mathf.Sqrt(dx * dx + dy * dy);
+                float a = Mathf.Clamp01(radius - d);
+                float shade = Mathf.Lerp(.86f, 1f, y / (float)size); // soft top light, clay-like
+                tex.SetPixel(x, y, new Color(shade, shade, shade, a));
+            }
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private void PrepareStyles()
+        {
+            if (pillStyle != null) return;
+            pill = MakePill(64, 22);
+            knob = MakePill(32, 16);
+            edgeShade = new Texture2D(256, 2, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int x = 0; x < 256; x++)
+            {
+                float a = Mathf.SmoothStep(.78f, 0f, x / 255f);
+                edgeShade.SetPixel(x, 0, new Color(.03f, .025f, .02f, a));
+                edgeShade.SetPixel(x, 1, new Color(.03f, .025f, .02f, a));
+            }
+            edgeShade.Apply(false, true);
+            pillStyle = new GUIStyle { normal = { background = pill }, border = new RectOffset(22, 22, 22, 22) };
+            sliderStyle = new GUIStyle(GUI.skin.horizontalSlider) { normal = { background = pill }, border = new RectOffset(22, 22, 22, 22),
+                fixedHeight = 12, margin = new RectOffset(0, 0, 8, 8) };
+            thumbStyle = new GUIStyle(GUI.skin.horizontalSliderThumb) { normal = { background = knob }, hover = { background = knob },
+                active = { background = knob }, fixedWidth = 22, fixedHeight = 22 };
+            columnButton = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft,
+                padding = new RectOffset(26, 10, 0, 0), font = displayFont ? displayFont : GUI.skin.label.font };
+            cardTitle = new GUIStyle(GUI.skin.label) { fontSize = 21, fontStyle = FontStyle.Bold, wordWrap = false,
+                font = displayFont ? displayFont : GUI.skin.label.font, normal = { textColor = TrailUI.Paper } };
+            cardText = new GUIStyle(GUI.skin.label) { fontSize = 14, wordWrap = true, normal = { textColor = new Color(.86f, .81f, .70f) } };
+            cardTag = new GUIStyle(GUI.skin.label) { fontSize = 12, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter,
+                normal = { textColor = new Color(.18f, .10f, .05f) } };
+            sectionTitle = new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold,
+                font = displayFont ? displayFont : GUI.skin.label.font, normal = { textColor = new Color(.99f, .86f, .62f) } };
+        }
+
+        private void Panel(Rect r, Color c)
+        {
+            Color prev = GUI.color;
+            GUI.color = new Color(0, 0, 0, c.a * .45f);
+            GUI.Box(new Rect(r.x + 3, r.y + 6, r.width, r.height), GUIContent.none, pillStyle);
+            GUI.color = c;
+            GUI.Box(r, GUIContent.none, pillStyle);
+            GUI.color = prev;
+        }
+
         private void OnGUI()
         {
-            if (!BlocksGameplay) return;
-            title ??= new GUIStyle(GUI.skin.label) { fontSize = 58, font = displayFont ? displayFont : GUI.skin.label.font,
-                alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, normal = { textColor = TrailUI.Paper } };
-            subtitle ??= new GUIStyle(GUI.skin.label) { fontSize = 16, alignment = TextAnchor.MiddleCenter, wordWrap = true, normal = { textColor = new Color(.83f, .79f, .62f) } };
-            button ??= new GUIStyle(GUI.skin.label) { fontSize = 19, alignment = TextAnchor.MiddleCenter,
-                padding = new RectOffset(16, 10, 3, 3), normal = { textColor = TrailUI.Paper } };
-            small ??= new GUIStyle(subtitle) { fontSize = 13 };
-            float width = Mathf.Clamp(Screen.width * .33f, 265, 418);
-            float x = (Screen.width - width) * .5f;
-            float y = Mathf.Max(19, Screen.height * .115f);
-            Color logo = new Color(.99f, .858f, .624f);
-            title.fontSize = Mathf.Clamp(Mathf.RoundToInt(Screen.height * .132f), 37, 94);
-            var titleRect = new Rect(Screen.width * .12f, y, Screen.width * .76f, 99);
-            title.normal.textColor = new Color(.056f, .039f, .032f, .83f);
-            for (int i = 4; i >= 1; --i)
-                GUI.Label(new Rect(titleRect.x + i * .5f, titleRect.y + i * 1.3f, titleRect.width, titleRect.height), Logo, title);
-            title.normal.textColor = new Color(.52f, .32f, .162f);
-            GUI.Label(new Rect(titleRect.x, titleRect.y + 2, titleRect.width, titleRect.height), Logo, title);
-            title.normal.textColor = logo;
+            if (!BlocksGameplay || GameUI.Active) return;
+            PrepareStyles();
+            title ??= new GUIStyle(GUI.skin.label) { font = displayFont ? displayFont : GUI.skin.label.font,
+                alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold };
+            small ??= new GUIStyle(GUI.skin.label) { fontSize = 13, normal = { textColor = new Color(.88f, .84f, .72f, .8f) } };
+            tagline ??= new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Italic, normal = { textColor = new Color(.96f, .88f, .70f) } };
+            float w = Screen.width, h = Screen.height;
+            GUI.DrawTexture(new Rect(0, 0, w * .62f, h), edgeShade);
+            float left = Mathf.Max(36, w * .06f);
+            float column = Mathf.Clamp(w * .26f, 280, 430);
+
+            // logo: acorn + two-tone title
+            float logoSize = Mathf.Clamp(h * .105f, 52, 108);
+            float top = Mathf.Max(24, h * .09f);
+            if (acorn)
+                GUI.DrawTexture(new Rect(left, top + Mathf.Sin(Time.unscaledTime * 1.6f) * 3f, logoSize, logoSize), acorn);
+            title.fontSize = Mathf.Clamp(Mathf.RoundToInt(h * .095f), 40, 96);
+            var titleRect = new Rect(left + logoSize + 12, top - 6, w * .6f, logoSize + 12);
+            title.normal.textColor = new Color(.08f, .05f, .03f, .8f);
+            GUI.Label(new Rect(titleRect.x + 3, titleRect.y + 5, titleRect.width, titleRect.height), Logo, title);
+            title.normal.textColor = new Color(.99f, .86f, .62f);
             GUI.Label(titleRect, Logo, title);
-            TrailUI.Fill(new Rect(x + 65, y + 99, width - 130, 1), new Color(.83f, .64f, .39f, .56f));
-            y += 128;
-            if (options)
+            GUI.Label(new Rect(left + 4, top + logoSize + 10, column + 200, 28), "Донеси жолудь на вершину світу", tagline);
+
+            // main column
+            float y = Mathf.Max(top + logoSize + 70, h * .38f);
+            float bh = Mathf.Clamp(h * .062f, 44, 60), gap = bh * .28f;
+            if (ColumnButton(new Rect(left, y, column, bh), started ? "Повернутися в гру" : "Грати", true, page == Page.Worlds))
             {
-                TrailUI.Fill(new Rect(x - 18, y - 12, width + 36, 181), new Color(.055f, .071f, .071f, .91f));
-                GUI.Label(new Rect(x, y, width, 22), "Чутливість миші", subtitle);
-                Sensitivity = GUI.HorizontalSlider(new Rect(x, y + 26, width, 25), Sensitivity, .35f, 2.2f);
-                GUI.Label(new Rect(x, y + 58, width, 22), "Гучність", subtitle);
-                AudioListener.volume = volume = GUI.HorizontalSlider(new Rect(x, y + 84, width, 25), volume, 0, 1);
-                if (MenuButton(new Rect(x, y + 124, width, 38), "Зберегти й повернутися", true))
-                {
-                    PlayerPrefs.SetFloat("GnomesDay.sensitivity", Sensitivity);
-                    PlayerPrefs.SetFloat("GnomesDay.volume", volume);
-                    PlayerPrefs.Save();
-                    options = false;
-                }
-                return;
+                if (started) SetMenu(false);
+                else page = page == Page.Worlds ? Page.Main : Page.Worlds;
             }
-            if (playOptions)
-            {
-                if (MenuButton(new Rect(x, y, width, 36), "Офлайн", true)) Play(false);
-                MenuButton(new Rect(x, y + 43, width, 36), "Створити хост", enabled: false);
-                MenuButton(new Rect(x, y + 86, width, 36), "Підключитися до гри", enabled: false);
-                GUI.Label(new Rect(x, y + 126, width, 33), "Мережевий режим ще не підключено.", small);
-                if (MenuButton(new Rect(x, y + 163, width, 36), "Назад")) playOptions = false;
-                return;
-            }
-            if (MenuButton(new Rect(x, y, width, 38), "Грати", true)) playOptions = true;
-            if (MenuButton(new Rect(x, y + 45, width, 38), "Продовжити", enabled: started || PlayerPrefs.HasKey(SaveKey))) Play(true);
-            if (MenuButton(new Rect(x, y + 90, width, 38), "Налаштування")) options = true;
-            if (MenuButton(new Rect(x, y + 135, width, 38), "Вихід"))
+            y += bh + gap;
+            if (started && ColumnButton(new Rect(left, y, column, bh), "Інший світ", false, page == Page.Worlds))
+                page = page == Page.Worlds ? Page.Main : Page.Worlds;
+            if (started) y += bh + gap;
+            bool canResume = !started && PlayerPrefs.HasKey(SaveKey);
+            if (canResume && ColumnButton(new Rect(left, y, column, bh), "Продовжити збереження")) Play(true);
+            if (canResume) y += bh + gap;
+            if (ColumnButton(new Rect(left, y, column, bh), "Налаштування", false, page == Page.Settings))
+                page = page == Page.Settings ? Page.Main : Page.Settings;
+            y += bh + gap;
+            if (ColumnButton(new Rect(left, y, column, bh), "Вихід"))
             {
                 Save();
 #if UNITY_EDITOR
@@ -224,14 +341,153 @@ namespace GnomesDay
                 Application.Quit();
 #endif
             }
+
+            // right panel
+            float px = left + column + Mathf.Max(40, w * .04f);
+            float pw = Mathf.Min(w - px - left, 760);
+            if (page == Page.Worlds) DrawWorlds(new Rect(px, Mathf.Max(top + logoSize + 70, h * .38f) - 46, pw, h * .5f));
+            if (page == Page.Settings) DrawSettings(new Rect(px, Mathf.Max(top + logoSize + 70, h * .38f) - 46, Mathf.Min(pw, 520), 330));
+
+            GUI.Label(new Rect(left, h - 34, w - left * 2, 22),
+                "WASD рух · Shift біг · Space стрибок / ривок на скелі · E тримати, щоб лізти · Ctrl присісти · Tab рюкзак · V камера · N ніч", small);
+            GUI.Label(new Rect(w - 220, h - 34, 200, 22), Version, new GUIStyle(small) { alignment = TextAnchor.UpperRight });
+        }
+
+        private void DrawWorlds(Rect area)
+        {
+            GUI.Label(new Rect(area.x, area.y, area.width, 34), "Обери світ", sectionTitle);
+            string current = SceneManager.GetActiveScene().name;
+            float cw = (area.width - 16) * .5f, ch = 112;
+            int i = 0;
+            foreach (var world in Worlds)
+            {
+                if (world.scene != current && !Application.CanStreamedLevelBeLoaded(world.scene)) continue;
+                var card = new Rect(area.x + (i % 2) * (cw + 16), area.y + 46 + (i / 2) * (ch + 14), cw, ch);
+                bool hover = card.Contains(Event.current.mousePosition);
+                bool here = world.scene == current;
+                Panel(card, hover ? new Color(.30f, .22f, .16f, .96f) : new Color(.15f, .11f, .085f, .90f));
+                if (acorn) GUI.DrawTexture(new Rect(card.x + 16, card.y + 16, 30, 30), acorn);
+                GUI.Label(new Rect(card.x + 54, card.y + 14, card.width - 64, 30), world.title, cardTitle);
+                GUI.Label(new Rect(card.x + 18, card.y + 52, card.width - 36, card.height - 58), world.about, cardText);
+                if (here)
+                {
+                    Panel(new Rect(card.xMax - 92, card.y + 14, 78, 24), new Color(.95f, .70f, .42f, 1));
+                    GUI.Label(new Rect(card.xMax - 92, card.y + 14, 78, 24), "ти тут", cardTag);
+                }
+                if (GUI.Button(card, GUIContent.none, GUIStyle.none))
+                {
+                    if (buttonsAudio) buttonsAudio.PlayOneShot(clickSound, .7f);
+                    PlayWorld(world.scene);
+                }
+                i++;
+            }
+            float by = area.y + 46 + ((i + 1) / 2) * (ch + 14);
+            GUI.Label(new Rect(area.x, by, area.width, 22), "Кооператив з'явиться згодом.", small);
+        }
+
+        private void DrawSettings(Rect area)
+        {
+            Panel(area, new Color(.13f, .10f, .08f, .92f));
+            GUI.Label(new Rect(area.x + 24, area.y + 16, area.width, 34), "Налаштування", sectionTitle);
+            float y = area.y + 68, x = area.x + 24, sw = area.width - 48;
+            Sensitivity = Slider(new Rect(x, y, sw, 52), "Чутливість миші", Sensitivity, .35f, 2.2f, Sensitivity.ToString("0.00"));
+            volume = Slider(new Rect(x, y + 62, sw, 52), "Гучність", volume, 0, 1, Mathf.RoundToInt(volume * 100) + "%");
+            AudioListener.volume = volume;
+            fieldOfView = Slider(new Rect(x, y + 124, sw, 52), "Поле зору", fieldOfView, 55, 95, Mathf.RoundToInt(fieldOfView) + "°");
+            if (ColumnButton(new Rect(x, area.yMax - 70, sw, 48), "Зберегти", true))
+            {
+                PlayerPrefs.SetFloat("GnomesDay.sensitivity", Sensitivity);
+                PlayerPrefs.SetFloat("GnomesDay.fov", fieldOfView);
+                PlayerPrefs.SetFloat("GnomesDay.volume", volume);
+                PlayerPrefs.Save();
+                if (started) view.fieldOfView = fieldOfView;
+                page = Page.Main;
+            }
+        }
+
+        private float Slider(Rect r, string label, float value, float min, float max, string shown)
+        {
+            GUI.Label(new Rect(r.x, r.y, r.width, 22), label, cardText);
+            GUI.Label(new Rect(r.x, r.y, r.width, 22), shown, new GUIStyle(cardText) { alignment = TextAnchor.UpperRight });
+            var track = new Rect(r.x, r.y + 30, r.width, 12);
+            Color prev = GUI.color;
+            GUI.color = new Color(.35f, .27f, .21f, 1);
+            GUI.Box(track, GUIContent.none, pillStyle);
+            GUI.color = new Color(.93f, .66f, .38f, 1);
+            GUI.Box(new Rect(track.x, track.y, Mathf.Max(12, track.width * Mathf.InverseLerp(min, max, value)), track.height), GUIContent.none, pillStyle);
+            GUI.color = new Color(1, .93f, .80f, 1);
+            float result = GUI.HorizontalSlider(new Rect(track.x, track.y - 5, track.width, 22), value, min, max, GUIStyle.none, thumbStyle);
+            GUI.color = prev;
+            return result;
+        }
+
+        private bool ColumnButton(Rect rect, string text, bool primary = false, bool selected = false)
+        {
+            bool hover = rect.Contains(Event.current.mousePosition);
+            hoverByButton.TryGetValue(text, out float amount);
+            if (Event.current.type == EventType.Repaint)
+                hoverByButton[text] = amount = Mathf.MoveTowards(amount, hover || selected ? 1 : 0, Time.unscaledDeltaTime * 8f);
+            var r = new Rect(rect.x + amount * 10, rect.y, rect.width, rect.height);
+            Color fill = primary ? new Color(.93f, .63f, .34f, .97f) : new Color(.17f, .125f, .095f, .88f);
+            fill = Color.Lerp(fill, primary ? new Color(1f, .74f, .45f, 1) : new Color(.34f, .245f, .18f, .95f), amount);
+            Panel(r, fill);
+            columnButton.normal.textColor = primary ? new Color(.20f, .10f, .04f) : Color.Lerp(TrailUI.Paper, new Color(1, .9f, .7f), amount);
+            if (acorn && amount > .05f)
+            {
+                Color prev = GUI.color; GUI.color = new Color(1, 1, 1, amount);
+                GUI.DrawTexture(new Rect(r.xMax - r.height * .85f, r.y + r.height * .2f, r.height * .6f, r.height * .6f), acorn);
+                GUI.color = prev;
+            }
+            GUI.Label(r, text, columnButton);
+            bool click = GUI.Button(rect, GUIContent.none, GUIStyle.none);
+            if (click && buttonsAudio) buttonsAudio.PlayOneShot(clickSound, .7f);
+            return click;
+        }
+
+        // A small clay acorn drawn once into a texture: the game's emblem on the title screen.
+        private static Texture2D MakeAcorn(int size)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            var pixels = new Color[size * size];
+            for (int py = 0; py < size; py++)
+            for (int px = 0; px < size; px++)
+            {
+                float u = (px + .5f) / size * 2 - 1, v = (py + .5f) / size * 2 - 1;
+                Color c = Color.clear;
+                // nut: egg shape, pointed at the bottom
+                float nx = u / .58f, ny = (v + .18f) / .66f;
+                float nut = nx * nx * (1 + Mathf.Max(0, -ny) * .55f) + ny * ny;
+                if (nut < 1)
+                {
+                    float light = Mathf.Clamp01(.62f + .45f * (-u * .5f + v * .7f) * (1 - nut * .4f));
+                    c = Color.Lerp(new Color(.50f, .27f, .12f), new Color(.93f, .63f, .33f), light);
+                    if (Mathf.Abs(u + .18f) < .06f && v > -.4f && v < .2f) c = Color.Lerp(c, Color.white, .25f);
+                    c.a = Mathf.Clamp01((1 - nut) * 18);
+                }
+                // cap: dome with a crosshatch, plus the stem
+                float cx = u / .70f, cy = (v - .34f) / .30f;
+                float cap = cx * cx + Mathf.Max(0, cy) * cy * 1.2f + Mathf.Max(0, -cy - .55f) * 40;
+                if (cap < 1 && cy > -.85f)
+                {
+                    float hatch = Mathf.Abs(Mathf.Sin((u + v) * 22)) * Mathf.Abs(Mathf.Sin((u - v) * 22));
+                    c = Color.Lerp(new Color(.33f, .21f, .12f), new Color(.62f, .45f, .28f), .55f + .3f * v - hatch * .35f);
+                    c.a = Mathf.Clamp01((1 - cap) * 14);
+                }
+                if (Mathf.Abs(u - .05f + (v - .72f) * .5f) < .055f && v > .6f && v < .9f) c = new Color(.36f, .22f, .12f, 1);
+                pixels[py * size + px] = c;
+            }
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            return tex;
         }
 
         private bool MenuButton(Rect rect, string text, bool primary = false, bool enabled = true)
         {
             bool hover = enabled && rect.Contains(Event.current.mousePosition);
-            hoverByButton.TryGetValue(text, out float amount);
+            string id = text.Length > 0 ? text : rect.y.ToString("F0");
+            hoverByButton.TryGetValue(id, out float amount);
             if (Event.current.type == EventType.Repaint)
-                hoverByButton[text] = amount = Mathf.MoveTowards(amount, hover ? 1 : 0, Time.unscaledDeltaTime * 7.5f);
+                hoverByButton[id] = amount = Mathf.MoveTowards(amount, hover ? 1 : 0, Time.unscaledDeltaTime * 7.5f);
             Color panel = primary ? new Color(.92f, .68f, .44f) : new Color(.48f, .335f, .245f);
             panel = Color.Lerp(panel, new Color(.98f, .77f, .50f), amount * .43f);
             if (!enabled) panel = new Color(.35f, .27f, .23f, .85f);
