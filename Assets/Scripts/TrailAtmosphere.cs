@@ -96,7 +96,7 @@ namespace GnomesDay
             TimePreset a = dayPreset, b = nightPreset;
             key.color = Lin(Color.Lerp(a.sun, b.sun, t));
             key.intensity = Mathf.Lerp(a.sunEnergy, b.sunEnergy, t) / 3.8f;
-            key.shadowStrength = Mathf.Lerp(.85f, .9f, t);
+            key.shadowStrength = Mathf.Lerp(.68f, .8f, t);
             key.transform.rotation = Quaternion.Slerp(Quaternion.Euler(a.sunElevation, -a.sunAzimuth, 0),
                 Quaternion.Euler(b.sunElevation, -b.sunAzimuth, 0), t);
             bounce.color = Lin(Color.Lerp(a.fill, b.fill, t));
@@ -104,13 +104,15 @@ namespace GnomesDay
             Color horizon = Lin(Color.Lerp(a.horizon, b.horizon, t));
             Color zenith = Lin(Color.Lerp(a.zenith, b.zenith, t));
             Color mist = Lin(Color.Lerp(a.mistColor, b.mistColor, t));
-            RenderSettings.ambientSkyColor = Color.Lerp(zenith, horizon, .4f) * .75f;
-            RenderSettings.ambientEquatorColor = Color.Lerp(horizon, mist, .5f) * .6f;
-            RenderSettings.ambientGroundColor = mist * .25f;
-            view.backgroundColor = Color.Lerp(horizon, mist, .5f);
-            RenderSettings.fogColor = Color.Lerp(mist, horizon, .3f) * Mathf.Lerp(.9f, .45f, t);
+            // bright, coloured ambience: sky light from the zenith, warm bounce from the horizon, green-gold bounce from the ground
+            RenderSettings.ambientSkyColor = Color.Lerp(zenith, horizon, .35f) * Mathf.Lerp(1.05f, .8f, t);
+            RenderSettings.ambientEquatorColor = Color.Lerp(horizon, key.color, .35f) * Mathf.Lerp(.9f, .6f, t);
+            RenderSettings.ambientGroundColor = Color.Lerp(new Color(.36f, .33f, .18f), mist * .5f, t) * Mathf.Lerp(.75f, .45f, t);
+            view.backgroundColor = horizon;
+            // aerial perspective tinted by the sky (never grey): distant hills melt into the horizon colour
+            RenderSettings.fogColor = Color.Lerp(horizon, mist, .35f) * Mathf.Lerp(1f, .7f, t);
             RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogDensity = Mathf.Lerp(a.mist, b.mist, t) * 1.6f;
+            RenderSettings.fogDensity = Mathf.Lerp(a.mist, b.mist, t) * .9f;
             if (sky)
             {
                 sky.SetColor("_Horizon", horizon);

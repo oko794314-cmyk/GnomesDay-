@@ -39,15 +39,16 @@ Shader "Hidden/GnomesDay/TrailFinish"
         half4 finish(v2f_img i) : SV_Target
         {
             float3 c = sampleColor(i.uv);
-            c += tex2D(_BloomTex,i.uv).rgb * lerp(.12,.30,_Environment);
+            c += tex2D(_BloomTex,i.uv).rgb * lerp(.22,.34,_Environment);
             float l = brightness(c);
-            c = lerp(l.xxx,c,lerp(.84,.91,_Environment));
-            float shadow = (1-smoothstep(.03,.43,l)) * lerp(.28,.40,_Environment);
-            c = lerp(c,c*float3(.81,1.035,1.12)+float3(.006,.012,.021),shadow);
-            c *= lerp(float3(1.02,1.00,.947),float3(1.048,1.005,.935),smoothstep(.26,1.2,l));
-            c = c / (1 + max(c-.69,0)*.42);
+            // storybook grade: richer colour by day, gentle by night; shadows lifted and tinted teal, never crushed
+            c = lerp(l.xxx, c, lerp(1.16, 1.0, _Environment));
+            float shadow = 1 - smoothstep(.0, .32, l);
+            c += shadow * lerp(float3(.010,.022,.026), float3(.008,.016,.034), _Environment);
+            c *= lerp(float3(1.03,1.0,.95), float3(1.06,1.01,.93), smoothstep(.3, 1.1, l));
+            c = c / (1 + max(c - .78, 0) * .38);
             float2 uv = (i.uv-.5)*float2(1.16,1);
-            c *= 1 - smoothstep(.23,.78,length(uv))*lerp(.12,.27,_Environment);
+            c *= 1 - smoothstep(.32,.85,length(uv))*lerp(.06,.16,_Environment);
             return half4(c,1);
         }
         ENDCG

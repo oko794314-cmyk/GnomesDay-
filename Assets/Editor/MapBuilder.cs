@@ -16,6 +16,7 @@ namespace GnomesDay.Editor
         public static readonly (string name, string title)[] BlenderMaps =
         {
             ("ForestCamp", "Лісовий табір"),
+            ("MushroomValley", "Долина велетенських грибів"),
             ("MistMarsh", "Туманне болото"),
             ("SkyIsle", "Небесний острів"),
         };
@@ -64,7 +65,7 @@ namespace GnomesDay.Editor
             {
                 var go = filter.gameObject;
                 var renderer = go.GetComponent<MeshRenderer>();
-                renderer.sharedMaterials = renderer.sharedMaterials.Select(ToClay).ToArray();
+                renderer.sharedMaterials = renderer.sharedMaterials.Select(ToClay).Select(Sway).Select(Special).ToArray();
                 GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic |
                     StaticEditorFlags.OccludeeStatic | StaticEditorFlags.ReflectionProbeStatic);
                 if (go.name.StartsWith("DEC_"))
@@ -117,6 +118,18 @@ namespace GnomesDay.Editor
             camera.clearFlags = CameraClearFlags.SolidColor; camera.backgroundColor = new Color(.63f, .71f, .69f);
             view.transform.position = spawn + new Vector3(0, 1.6f, -4f);
             view.AddComponent<AudioListener>();
+            view.AddComponent<MapCulling>();
+            // one cheap realtime reflection probe so water and glossy caps reflect the sky instead of flat grey
+            var probe = new GameObject("Reflection probe").AddComponent<ReflectionProbe>();
+            probe.transform.position = spawn + Vector3.up * 6f;
+            probe.mode = UnityEngine.Rendering.ReflectionProbeMode.Realtime;
+            probe.refreshMode = UnityEngine.Rendering.ReflectionProbeRefreshMode.OnAwake;
+            probe.timeSlicingMode = UnityEngine.Rendering.ReflectionProbeTimeSlicingMode.NoTimeSlicing;
+            probe.resolution = 128; probe.size = new Vector3(600, 200, 600); probe.boxProjection = false;
+            probe.cullingMask = ~((1 << MapCulling.SmallLayer) | (1 << MapCulling.MediumLayer));
+            var life = new GameObject("Ambient life").AddComponent<AmbientLife>();
+            life.wingMaterial = FxMaterial("Map_FX_Wing", "Gnomes Day/Foliage", m => { m.SetFloat("_Wind", 0); m.SetFloat("_Translucency", .6f); });
+            life.moteMaterial = FxMaterial("Map_FX_Mote", "Gnomes Day/Mote", null);
             view.AddComponent<TrailCamera>().target = player;
             var frontEnd = view.AddComponent<TrailFrontEnd>();
             frontEnd.rowan = player.GetComponent<RowanTraversal>();
@@ -182,7 +195,7 @@ namespace GnomesDay.Editor
                 var filter = go ? go.GetComponentInChildren<MeshFilter>() : null;
                 if (!filter) continue;
                 meshes[i] = filter.sharedMesh;
-                materials[i] = go.GetComponentInChildren<MeshRenderer>().sharedMaterials.Select(ToClay).ToArray();
+                materials[i] = go.GetComponentInChildren<MeshRenderer>().sharedMaterials.Select(ToClay).Select(Sway).Select(Special).ToArray();
                 foreach (var m in materials[i]) { m.enableInstancing = true; EditorUtility.SetDirty(m); }
             }
             var root = new GameObject(name + " / props").transform;
@@ -202,6 +215,9 @@ namespace GnomesDay.Editor
                 var r = o.AddComponent<MeshRenderer>();
                 r.sharedMaterials = materials[item.p];
                 GameObjectUtility.SetStaticEditorFlags(o, StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
+                float size = meshes[item.p].bounds.size.magnitude * Mathf.Max(t[7], Mathf.Max(t[8], t[9]));
+                if (size < 2.2f) o.layer = MapCulling.SmallLayer;
+                else if (size < 9f) o.layer = MapCulling.MediumLayer;
                 if (item.c == "DEC")
                 {
                     if (meshes[item.p].bounds.size.magnitude * t[8] < 2.5f) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -218,6 +234,55 @@ namespace GnomesDay.Editor
             int puzzle = GnomesDay.Puzzles.PuzzleWiring.Build(root);
             if (puzzle > 0) Debug.Log($"Map {name}: {puzzle} puzzle parts wired");
             return placed;
+        }
+
+        // Plants get the Foliage shader (Clay + wind sway + soft back-light). Sway grows with height^2 above the mesh
+        // origin, so tall canopies need a far smaller factor than knee-high grass.
+        private static Material Sway(Material m)
+        {
+            if (!m) return m;
+            string n = m.name.ToLowerInvariant();
+            float wind =
+                n.Contains("grass") || n.Contains("tuft") || n.Contains("flower") || n.Contains("fern") ? .12f :
+                n.Contains("reed") || n.Contains("cattail") || n.Contains("lily") ? .04f :
+                n.Contains("leaves") || n.Contains("leaf") || n.Contains("canopy") || n.Contains("needle") || n.Contains("willow") ? .0009f : -1f;
+            if (wind < 0) return m;
+            var foliage = Shader.Find("Gnomes Day/Foliage");
+            if (!foliage) return m;
+            if (m.shader != foliage) m.shader = foliage;
+            m.SetFloat("_Wind", wind);
+            m.SetFloat("_Translucency", n.Contains("flower") ? .2f : .4f);
+            m.enableInstancing = true;
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        // Effect materials authored in Blender by name: *Shaft* -> additive light shafts, *MagicMist* -> flowing mist sheet.
+        private static Material Special(Material m)
+        {
+            if (!m) return m;
+            string n = m.name.ToLowerInvariant();
+            Shader s = n.Contains("shaft") ? Shader.Find("Gnomes Day/LightShaft") : n.Contains("magicmist") ? Shader.Find("Gnomes Day/MagicMist") : null;
+            if (!s) return m;
+            Color c = m.color;
+            if (m.shader != s) m.shader = s;
+            if (n.Contains("shaft")) m.SetColor("_Color", new Color(c.r, c.g, c.b, .28f));
+            else { m.SetColor("_Color", new Color(c.r, c.g, c.b, .62f)); m.SetColor("_Glow", new Color(.8f, .5f, 1.1f, 1)); }
+            m.enableInstancing = true;
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        private static Material FxMaterial(string name, string shader, Action<Material> setup)
+        {
+            string path = Art + "/" + name + ".mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (!m) { m = new Material(Shader.Find(shader)); AssetDatabase.CreateAsset(m, path); }
+            m.shader = Shader.Find(shader);
+            m.enableInstancing = true;
+            setup?.Invoke(m);
+            EditorUtility.SetDirty(m);
+            return m;
         }
 
         private static string NextMap(string name)
