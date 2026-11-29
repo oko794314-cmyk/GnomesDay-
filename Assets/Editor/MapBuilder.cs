@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -65,7 +66,7 @@ namespace GnomesDay.Editor
             {
                 var go = filter.gameObject;
                 var renderer = go.GetComponent<MeshRenderer>();
-                renderer.sharedMaterials = renderer.sharedMaterials.Select(ToClay).Select(Sway).Select(Special).ToArray();
+                renderer.sharedMaterials = renderer.sharedMaterials.Select(ToClay).Select(Textured).Select(Sway).Select(Special).ToArray();
                 GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic |
                     StaticEditorFlags.OccludeeStatic | StaticEditorFlags.ReflectionProbeStatic);
                 if (go.name.StartsWith("DEC_"))
@@ -130,6 +131,8 @@ namespace GnomesDay.Editor
             var life = new GameObject("Ambient life").AddComponent<AmbientLife>();
             life.wingMaterial = FxMaterial("Map_FX_Wing", "Gnomes Day/Foliage", m => { m.SetFloat("_Wind", 0); m.SetFloat("_Translucency", .6f); });
             life.moteMaterial = FxMaterial("Map_FX_Mote", "Gnomes Day/Mote", null);
+            life.leafMaterial = FxMaterial("Map_FX_Leaf", "Gnomes Day/Foliage", m => { m.SetFloat("_Wind", 0); m.SetFloat("_Translucency", .5f); });
+            GlowSpots(map, life.moteMaterial);
             view.AddComponent<TrailCamera>().target = player;
             var frontEnd = view.AddComponent<TrailFrontEnd>();
             frontEnd.rowan = player.GetComponent<RowanTraversal>();
@@ -156,6 +159,8 @@ namespace GnomesDay.Editor
             RenderSettings.fog = true; RenderSettings.fogColor = camera.backgroundColor;
 
             string path = MapScenePath(name);
+            EditorSceneManager.SaveScene(scene, path);
+            ProbeBake.Bake(map, bounds, spawn, sun, atmosphere, path);
             EditorSceneManager.SaveScene(scene, path);
             var scenes = EditorBuildSettings.scenes.Where(s => s.path != path).ToList();
             scenes.Add(new EditorBuildSettingsScene(path, true));
@@ -195,7 +200,7 @@ namespace GnomesDay.Editor
                 var filter = go ? go.GetComponentInChildren<MeshFilter>() : null;
                 if (!filter) continue;
                 meshes[i] = filter.sharedMesh;
-                materials[i] = go.GetComponentInChildren<MeshRenderer>().sharedMaterials.Select(ToClay).Select(Sway).Select(Special).ToArray();
+                materials[i] = go.GetComponentInChildren<MeshRenderer>().sharedMaterials.Select(ToClay).Select(Textured).Select(Sway).Select(Special).ToArray();
                 foreach (var m in materials[i]) { m.enableInstancing = true; EditorUtility.SetDirty(m); }
             }
             var root = new GameObject(name + " / props").transform;
@@ -256,6 +261,39 @@ namespace GnomesDay.Editor
             EditorUtility.SetDirty(m);
             return m;
         }
+
+        // Coloured point lights + spores around glow props and dust inside light shafts (see GlowLights).
+        private static void GlowSpots(GameObject map, Material mote)
+        {
+            var spots = new List<Vector3>(); var cols = new List<Color>(); var sizes = new List<float>();
+            var dust = new List<Vector3>(); var dustSizes = new List<float>();
+            foreach (var r in map.GetComponentsInChildren<MeshRenderer>())
+            {
+                foreach (var m in r.sharedMaterials)
+                {
+                    if (!m) continue;
+                    string n = m.name.ToLowerInvariant();
+                    if (n.Contains("shaft")) { dust.Add(r.bounds.center); dustSizes.Add(Mathf.Min(r.bounds.extents.magnitude, 8f)); break; }
+                    if (!(n.Contains("mushglow") || n.Contains("crystal") || n.Contains("flowerglow") || n.Contains("lanternglow") ||
+                          n.Contains("flame") || n.Contains("glow_blue") || n.Contains("goldglow") || n.Contains("runestone") || n.Contains("exitglow"))) continue;
+                    Color c = m.HasProperty("_Glow") ? m.GetColor("_Glow") : m.color;
+                    if (c.maxColorComponent < .05f) c = m.color;
+                    // merge emitters closer than 2 m so a cluster of glow caps becomes one light
+                    Vector3 p = r.bounds.center;
+                    int near = spots.FindIndex(q => (q - p).sqrMagnitude < 4f);
+                    if (near >= 0) { sizes[near] = Mathf.Min(sizes[near] + .3f, 3f); break; }
+                    spots.Add(p); cols.Add(c); sizes.Add(Mathf.Clamp(r.bounds.extents.magnitude, .5f, 3f));
+                    break;
+                }
+            }
+            var g = new GameObject("Glow lights").AddComponent<GlowLights>();
+            g.spots = spots.ToArray(); g.colors = cols.ToArray(); g.sizes = sizes.ToArray();
+            g.dustSpots = dust.ToArray(); g.dustSizes = dustSizes.ToArray(); g.moteMaterial = mote;
+            Debug.Log($"Map {map.name}: {spots.Count} glow light spots, {dust.Count} dust shafts");
+        }
+
+        // Textured storybook surfaces (CC0 detail textures, triplanar) for rock, bark, wood, ground, fabric, metal, mushrooms.
+        private static Material Textured(Material m) => m ? SurfaceLibrary.Apply(m, m.name.ToLowerInvariant()) : m;
 
         // Effect materials authored in Blender by name: *Shaft* -> additive light shafts, *MagicMist* -> flowing mist sheet.
         private static Material Special(Material m)

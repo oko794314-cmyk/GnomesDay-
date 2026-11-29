@@ -1,0 +1,4 @@
+Detail textures in Textures/ are derived from CC0 (public domain) scans from Poly Haven (https://polyhaven.com),
+stylised for Gnomes Day by GnomesDay_Maps/Textures_CC0/stylize.py:
+Bark: bark_brown_02 | Wood: rough_wood | Rock: rock_face_03 | Moss: moss_wood | Grass: leafy_grass
+Dirt: forest_ground_04 | Mud: mud_forest | Fabric: rough_linen | Metal: rusty_metal_02 | Soft: rock_boulder_dry

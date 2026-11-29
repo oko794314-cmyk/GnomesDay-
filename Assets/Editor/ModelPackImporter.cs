@@ -93,6 +93,24 @@ namespace GnomesDay.Editor
             if (fam == "PK_Foliage") { m.SetFloat("_Wind", .09f); m.SetFloat("_Wrap", .6f); }
             if (fam == "PK_Metal") m.SetFloat("_Glossiness", .45f);
             if (fam == "PK_Mushroom") m.SetFloat("_Glossiness", .3f);
+            // no hand-painted texture yet: textured storybook surface (CC0 detail + the asset's vertex paint)
+            if (!tex && fam != "PK_Glow")
+            {
+                if (fam == "PK_Foliage")
+                {
+                    m.shader = Shader.Find("Gnomes Day/Surface");
+                    m.color = Color.white;
+                    m.SetTexture("_MainTex", SurfaceLibrary.Tex("Moss", false)); m.SetTexture("_BumpMap", SurfaceLibrary.Tex("Moss", true));
+                    m.SetFloat("_Scale", .8f); m.SetFloat("_BumpScale", .5f); m.SetFloat("_DetailContrast", .7f);
+                    m.SetFloat("_PaintAmount", 1); m.SetFloat("_TopAmount", 0); m.SetFloat("_Wind", .05f); m.SetFloat("_Glossiness", .05f);
+                }
+                else
+                {
+                    SurfaceLibrary.Apply(m, fam.ToLowerInvariant());
+                    m.color = Color.white;
+                    m.SetFloat("_PaintAmount", 1);
+                }
+            }
             EditorUtility.SetDirty(m);
             return m;
         }

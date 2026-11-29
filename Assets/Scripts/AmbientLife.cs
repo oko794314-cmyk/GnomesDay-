@@ -13,10 +13,10 @@ namespace GnomesDay
         public float radius = 22f;
         public Color[] wingColors = { new(1f, .55f, .2f), new(.55f, .35f, 1f), new(.35f, .85f, 1f), new(1f, .85f, .3f), new(1f, .45f, .7f) };
         public TrailAtmosphere atmosphere;
-        public Material wingMaterial, moteMaterial;   // assigned by MapBuilder so the shaders ship with the build
+        public Material wingMaterial, moteMaterial, leafMaterial;   // assigned by MapBuilder so the shaders ship with the build
 
         private readonly List<Butterfly> flock = new();
-        private ParticleSystem motes, fireflies;
+        private ParticleSystem motes, fireflies, leaves;
         private Material wingMat, moteMat;
 
         private sealed class Butterfly
@@ -61,6 +61,7 @@ namespace GnomesDay
             }
             motes = Particles("Pollen motes", new Color(1f, .92f, .6f, .55f), 260, .035f, .09f, .25f);
             fireflies = Particles("Fireflies", new Color(.85f, 1f, .45f, 1f), 160, .05f, .11f, .5f);
+            if (leafMaterial) leaves = FallingLeaves();
         }
 
         private Vector3 Around(Vector3 c)
@@ -76,6 +77,52 @@ namespace GnomesDay
             m.vertices = new[] { new Vector3(0, 0, 0), new Vector3(1.1f, .15f, .55f), new Vector3(1.0f, .05f, -.1f), new Vector3(.7f, -.05f, -.75f), new Vector3(.2f, 0, -.45f) };
             m.triangles = new[] { 0, 1, 2, 0, 2, 3, 0, 3, 4 };
             m.colors = new[] { Color.white * .7f, Color.white, Color.white, Color.white, Color.white * .8f };
+            m.RecalculateNormals(); m.RecalculateBounds();
+            return m;
+        }
+
+        // Leaves drifting down from the canopy: small curved leaf meshes, tumbling, coloured from a warm autumn-green range.
+        private ParticleSystem FallingLeaves()
+        {
+            var go = new GameObject("Falling leaves");
+            go.transform.SetParent(transform, false);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = true; main.maxParticles = 90; main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(9, 15);
+            main.startSpeed = 0; main.gravityModifier = .018f;
+            main.startSize3D = false; main.startSize = new ParticleSystem.MinMaxCurve(.09f, .16f);
+            main.startRotation3D = true;
+            main.startRotationX = new ParticleSystem.MinMaxCurve(0, 6.28f); main.startRotationY = new ParticleSystem.MinMaxCurve(0, 6.28f); main.startRotationZ = new ParticleSystem.MinMaxCurve(0, 6.28f);
+            var grad = new Gradient();
+            grad.SetKeys(new[] { new GradientColorKey(new Color(.55f, .72f, .2f), 0), new GradientColorKey(new Color(.95f, .7f, .2f), .5f), new GradientColorKey(new Color(.85f, .38f, .15f), 1) },
+                new[] { new GradientAlphaKey(1, 0), new GradientAlphaKey(1, 1) });
+            main.startColor = new ParticleSystem.MinMaxGradient(grad) { mode = ParticleSystemGradientMode.RandomColor };
+            var em = ps.emission; em.rateOverTime = 5;
+            var shape = ps.shape; shape.shapeType = ParticleSystemShapeType.Box; shape.scale = new Vector3(radius * 1.6f, 2, radius * 1.6f);
+            var rot = ps.rotationBySpeed; rot.enabled = false;
+            var spin = ps.rotationOverLifetime; spin.enabled = true; spin.separateAxes = true;
+            spin.x = new ParticleSystem.MinMaxCurve(-2.5f, 2.5f); spin.y = new ParticleSystem.MinMaxCurve(-1.5f, 1.5f); spin.z = new ParticleSystem.MinMaxCurve(-2.5f, 2.5f);
+            var noise = ps.noise; noise.enabled = true; noise.strength = .6f; noise.frequency = .3f; noise.scrollSpeed = .15f;
+            var vel = ps.velocityOverLifetime; vel.enabled = true; vel.space = ParticleSystemSimulationSpace.World;
+            vel.x = new ParticleSystem.MinMaxCurve(.15f, .45f); vel.y = new ParticleSystem.MinMaxCurve(-.35f, -.2f); vel.z = new ParticleSystem.MinMaxCurve(-.1f, .2f);
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.renderMode = ParticleSystemRenderMode.Mesh;
+            r.mesh = LeafMesh();
+            r.sharedMaterial = leafMaterial;
+            r.alignment = ParticleSystemRenderSpace.Local;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            ps.Play();
+            return ps;
+        }
+
+        private static Mesh LeafMesh()
+        {
+            var m = new Mesh { name = "Falling leaf" };
+            m.vertices = new[] { new Vector3(0, 0, -1), new Vector3(.45f, .08f, -.3f), new Vector3(.38f, .1f, .4f), new Vector3(0, .05f, 1), new Vector3(-.38f, .1f, .4f), new Vector3(-.45f, .08f, -.3f), new Vector3(0, .14f, 0) };
+            m.triangles = new[] { 6, 0, 1, 6, 1, 2, 6, 2, 3, 6, 3, 4, 6, 4, 5, 6, 5, 0 };
+            m.colors = new[] { Color.white * .8f, Color.white, Color.white, Color.white * .9f, Color.white, Color.white, Color.white };
             m.RecalculateNormals(); m.RecalculateBounds();
             return m;
         }
@@ -110,6 +157,7 @@ namespace GnomesDay
             Vector3 c = follow ? follow.position : transform.position;
             float night = atmosphere ? (atmosphere.Night ? 1 : 0) : 0;
             if (motes) { motes.transform.position = c + Vector3.up * 1.2f; var e = motes.emission; e.rateOverTime = Mathf.Lerp(30, 8, night); }
+            if (leaves) { leaves.transform.position = c + Vector3.up * 7f; var e = leaves.emission; e.rateOverTime = Mathf.Lerp(5, 2, night); }
             if (fireflies) { fireflies.transform.position = c + Vector3.up * 1.2f; var e = fireflies.emission; e.rateOverTime = Mathf.Lerp(1, 22, night); }
             float t = Time.time;
             foreach (var b in flock)

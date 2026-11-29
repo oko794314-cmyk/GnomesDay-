@@ -39,7 +39,8 @@ namespace GnomesDay
                 RenderSettings.skybox = sky;
                 view.clearFlags = CameraClearFlags.Skybox;
             }
-            if (!view.GetComponent<TrailFinish>()) view.gameObject.AddComponent<TrailFinish>();
+            // Global Volume (Post Processing v2) when configured, else the built-in TrailFinish grade
+            if (!GDPostStack.Attach(view) && !view.GetComponent<TrailFinish>()) view.gameObject.AddComponent<TrailFinish>();
             glowBase = new Color[glowMaterials.Length];
             for (int i = 0; i < glowMaterials.Length; i++)
                 if (glowMaterials[i] && glowMaterials[i].HasProperty("_Glow"))
@@ -67,6 +68,15 @@ namespace GnomesDay
             if (next == blend) return;
             blend = next;
             Apply();
+        }
+
+        // Re-apply after the presets were changed from code (biome atmosphere).
+        public void Refresh() => Apply();
+
+        // Editor/bake time: put the scene lights and ambience in the given time of day without play mode.
+        public void ApplyEditor(float t)
+        {
+            if (usePresets) ApplyPresets(t);
         }
 
         public void SetTitleLighting(bool active)
@@ -129,7 +139,7 @@ namespace GnomesDay
         private void Apply()
         {
             float t = title ? 1 : Mathf.SmoothStep(0, 1, blend);
-            if (usePresets) { ApplyPresets(usePresets && title ? .35f : t); return; }
+            if (usePresets) { ApplyPresets(usePresets && title ? .35f : t); GDPostStack.Sync(key, usePresets && title ? .35f : t); return; }
             key.color = Color.Lerp(new Color(1, .87f, .69f), new Color(.43f, .62f, 1), t);
             key.intensity = Mathf.Lerp(1.04f, .49f, t);
             key.shadowStrength = Mathf.Lerp(.87f, .91f, t);
@@ -151,6 +161,7 @@ namespace GnomesDay
                 sky.SetVector("_SunDirection", -key.transform.forward);
             }
             foreach (Light light in trailLanterns) light.intensity = Mathf.Lerp(.03f, 2.4f, t);
+            GDPostStack.Sync(key, t);
         }
     }
 }
