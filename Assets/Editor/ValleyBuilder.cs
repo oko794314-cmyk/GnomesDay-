@@ -33,6 +33,8 @@ namespace GnomesDay.Editor
             EnsureFolder(TerrainDir);
             EnsureFolder(ValleyDir);
             EnsureFolder(Art);
+            EnsureFolder(WorldArt);   // WG_Rope lives there
+            AssetDatabase.Refresh();
             MeshCounts.Clear();
             geometryPath = Art + "/MushroomValleyTerrainGeometry.asset";
             existingMeshes = AssetDatabase.LoadAllAssetsAtPath(geometryPath).OfType<Mesh>().GroupBy(m => m.name).ToDictionary(g => g.Key, g => g.First());
@@ -123,6 +125,15 @@ namespace GnomesDay.Editor
             var props = new GameObject("Valley props").transform;
             props.SetParent(root, false);
             int placed = PlaceProps(props, kit, out int solids);
+            // gameplay: the Great Oak + golden acorn, abandoned camps with gear, ropes on the cliff bands
+            var ropeMat = WorldMat("WG_Rope", .05f, 90, Color.black);
+            var goal = BuildOakAndAcorn(root, kit, out var acorn);
+            int gear = BuildAbandonedCamps(root, ClayAt("MV_Gear", Color.white, .1f, Color.black), ClayAt("MV_Chanterelle", Color.white, .25f, Color.black), kit);
+            GearItem(root, "Rope coil / start camp", "Моток мотузки", ForageItem.Kind.Rope,
+                new Vector3(Camp.x - 2.5f, VH(Camp.x - 2.5f, Camp.y + 2f) + .2f, Camp.y + 2f), ClayAt("MV_Gear", Color.white, .1f, Color.black));
+            int ropes = HangCliffRopes(root, ropeMat);
+            Debug.Log($"Valley content: Great Oak at {goal.transform.position}, golden acorn at {acorn.transform.position}, " +
+                      $"{AbandonedCamps.Length} abandoned camps ({gear} gear items), {ropes} cliff ropes");
             var grassField = new GameObject("Valley grass (instanced)").AddComponent<World.ValleyGrass>();
             grassField.transform.SetParent(root, false);
             KitPiece[] G(params string[] names) => names.Where(kit.ContainsKey).Select(k => kit[k]).ToArray();
@@ -144,6 +155,7 @@ namespace GnomesDay.Editor
             var player = Player();
             player.position = spawn;
             player.rotation = Quaternion.Euler(0, 10, 0);
+            player.gameObject.AddComponent<World.RopePlacer>().ropeMaterial = ropeMat;
             var view = new GameObject("Trail Camera");
             view.tag = "MainCamera";
             var camera = view.AddComponent<Camera>();
@@ -249,7 +261,9 @@ namespace GnomesDay.Editor
 
         private static float GroveMask(float x, float z) => Mathf.Clamp01((Fbm(x * .0085f + 70, z * .0085f + 13, 3) - .5f) * 4f);
 
-        private static float VH(float x, float z)
+        private static float VH(float x, float z) => FlattenSites(x, z, VHCore(x, z));
+
+        private static float VHCore(float x, float z)
         {
             // domain warp gives the meadows, mesas and rims organic, non-grid shapes
             float wx = x + 70f * (Fbm(x * .0035f, z * .0035f, 3) - .5f) * 2f;
@@ -522,7 +536,7 @@ namespace GnomesDay.Editor
             for (float gz = 60; gz < VSize - 60; gz += 30)
                 for (float gx = 60; gx < VSize - 60; gx += 30)
                 {
-                    if (GroveMask(gx, gz) < .55f || RiverDistance(gx, gz) < 40f || Vector2.Distance(new Vector2(gx, gz), Camp) < 70f) continue;
+                    if (GroveMask(gx, gz) < .55f || RiverDistance(gx, gz) < 40f || Vector2.Distance(new Vector2(gx, gz), Camp) < 70f || NearSite(gx, gz, 40f)) continue;
                     float cxx = (gx - VSize * .5f) / (VSize * .5f), czz = (gz - VSize * .5f) / (VSize * .5f);
                     if (cxx * cxx + czz * czz > .62f * .62f || Normal(gx, gz).y < .9f) continue;
                     if (centres.Any(c => Vector2.Distance(c, new Vector2(gx, gz)) < 150f)) continue;
@@ -551,7 +565,7 @@ namespace GnomesDay.Editor
                 {
                     float x = gx + (R() - .5f) * cell * .9f, z = gz + (R() - .5f) * cell * .9f;
                     float campD = Vector2.Distance(new Vector2(x, z), Camp);
-                    if (campD < 16f) continue;
+                    if (campD < 16f || NearSite(x, z, 4f)) continue;
                     if (RiverDistance(x, z) < 15f) continue;
                     Vector3 nrm = Normal(x, z);
                     float slope = Mathf.Acos(Mathf.Clamp(nrm.y, -1, 1)) * Mathf.Rad2Deg;
@@ -775,6 +789,8 @@ namespace GnomesDay.Editor
                 (Camp + new Vector2(0, -30), new Vector2(480, 700), 28f),                 // above the camp: the whole valley to the north rims
                 (new Vector2(160, 250), new Vector2(520, 520), 40f),                      // up on the western slopes, valley overlook
                 (new Vector2(650, 700), new Vector2(560, 560), 1.6f),                     // north-east groves
+                (OakSite + new Vector2(-30, -55), OakSite, 6f),                            // the Great Oak and its beacon
+                (AbandonedCamps[0].at + new Vector2(-7, -7), AbandonedCamps[0].at, 1.6f),  // an abandoned camp
             };
             var views = new GameObject("Bench views").transform;
             views.SetParent(root, false);

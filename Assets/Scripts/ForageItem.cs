@@ -6,7 +6,7 @@ namespace GnomesDay
     public sealed class ForageItem : MonoBehaviour
     {
         public string label = "Мухомор";
-        public enum Kind { Amanita, Chanterelle, Cup }
+        public enum Kind { Amanita, Chanterelle, Cup, Acorn, Rope }
         public Kind kind;
         public float gripHeight = .16f;
         public Rigidbody Body => GetComponent<Rigidbody>();

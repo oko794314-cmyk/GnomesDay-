@@ -25,6 +25,15 @@ namespace GnomesDay
         public void ClaimInteract() => OwnsInteract = true;
         public ForageItem ItemAt(int slot) => slots[slot];
         public ForageItem Held => hands;
+        // The held item was used up (a rope pegged at a ledge): it leaves the hands and the world.
+        public void ConsumeHeld()
+        {
+            if (!hands) return;
+            var item = hands;
+            hands = null;
+            item.Owner = null;
+            Destroy(item.gameObject);
+        }
         // Test hook (co-op check): take a given item into the hands as if picked up.
         public bool TakeForTest(ForageItem item)
         {

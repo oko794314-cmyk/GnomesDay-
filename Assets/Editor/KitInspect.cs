@@ -10,7 +10,8 @@ namespace GnomesDay.Editor
     {
         public static void Run()
         {
-            foreach (var path in AssetDatabase.FindAssets("t:Model", new[] { "Assets/Maps/MushroomValley/Kit" }).Select(AssetDatabase.GUIDToAssetPath))
+            string kitDir = System.Environment.GetEnvironmentVariable("GD_KIT"); if (string.IsNullOrEmpty(kitDir)) kitDir = "Assets/Maps/MushroomValley/Kit";
+            foreach (var path in AssetDatabase.FindAssets("t:Model", new[] { kitDir }).Select(AssetDatabase.GUIDToAssetPath))
             {
                 var go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                 var parts = go.GetComponentsInChildren<MeshFilter>(true);

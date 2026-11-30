@@ -34,12 +34,33 @@ namespace GnomesDay.Net
 
         public override void OnNetworkSpawn()
         {
-            if (IsOwner) return;
+            if (IsOwner) { World.RopePlacer.Placed += OnRopePlaced; return; }
             BuildVisual();
+        }
+
+        // co-op ropes: the owner pegged a rope; everyone else hangs the same rope and drops their copy of the used coil
+        private void OnRopePlaced(Vector3 anchor, float length, string coil)
+        {
+            var name = new FixedString64Bytes();
+            name.CopyFromTruncated(coil ?? "");
+            PlaceRopeRpc(anchor, length, name);
+        }
+
+        [Rpc(SendTo.NotMe)]
+        private void PlaceRopeRpc(Vector3 anchor, float length, FixedString64Bytes coil)
+        {
+            var placer = FindFirstObjectByType<World.RopePlacer>();
+            World.RopePlacer.Spawn(anchor, length, placer ? placer.ropeMaterial : null);
+            string n = coil.ToString();
+            if (carried.TryGetValue(n, out var copy) && copy) Destroy(copy.gameObject);
+            carried.Remove(n);
+            if (hiddenItems.TryGetValue(n, out var item) && item) Destroy(item.gameObject);
+            hiddenItems.Remove(n);
         }
 
         public override void OnNetworkDespawn()
         {
+            World.RopePlacer.Placed -= OnRopePlaced;
             foreach (var name in hiddenItems.Keys.ToList()) Release(name);
             if (visual) Destroy(visual.gameObject);
         }
