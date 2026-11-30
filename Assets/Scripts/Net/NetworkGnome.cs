@@ -45,11 +45,32 @@ namespace GnomesDay.Net
             holder.SetActive(false);
             var clone = Instantiate(source.gameObject, holder.transform);
             clone.name = $"Gnome {OwnerClientId}";
-            foreach (var mb in clone.GetComponentsInChildren<MonoBehaviour>(true)) DestroyImmediate(mb);
-            foreach (var r in clone.GetComponentsInChildren<Renderer>(true)) if (!(r is MeshRenderer)) DestroyImmediate(r);
-            foreach (var c in clone.GetComponentsInChildren<Component>(true))
+            // RowanPhysics moved the local gnome's meshes off the rig onto its physics bodies: put copies of them
+            // back onto the cloned rig so the remote gnome is visible and follows the synced channels
+            var physics = source.GetComponent<RowanPhysics>();
+            if (physics)
+                foreach (var (target, skin) in physics.Skins)
+                {
+                    if (!target || !skin) continue;
+                    var dst = target == source.transform ? clone.transform : FindByPath(clone.transform, source.transform, target);
+                    if (!dst) continue;
+                    float k = skin.lossyScale.x / Mathf.Max(1e-5f, target.lossyScale.x);
+                    foreach (Transform child in skin)
+                    {
+                        if (!child.GetComponent<Renderer>()) continue;
+                        var copy = Instantiate(child.gameObject, dst).transform;
+                        copy.name = child.name;
+                        copy.localPosition = child.localPosition * k;
+                        copy.localRotation = child.localRotation;
+                        copy.localScale = child.localScale * k;
+                    }
+                }
+            // strip everything but transforms and meshes; reverse order removes dependents before what they require
+            var comps = clone.GetComponentsInChildren<Component>(true);
+            for (int i = comps.Length - 1; i >= 0; i--)
             {
-                if (c is Transform || c is MeshFilter || c is MeshRenderer) continue;
+                var c = comps[i];
+                if (!c || c is Transform || c is MeshFilter || c is MeshRenderer) continue;
                 DestroyImmediate(c);
             }
             clone.transform.SetParent(null, true);

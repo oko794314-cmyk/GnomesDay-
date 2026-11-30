@@ -66,11 +66,29 @@ Committed as WIP from DESKTOP-3OUMKK4 (work continues on another PC).
 - `WorldMap.cs` publishes a hash of the built world (`NetSession.WorldHash`) so host and client can check they
   generated the same world from the shared seed.
 
+### Checked on DESKTOP-8ECLPVC (GTX 1650, Unity 6000.0.66f1), 2026-11-30
+- Packages imported, no compile errors; `.meta`, `packages-lock.json`, `Resources/Network/GnomeAvatar.prefab` committed.
+- Smokes pass: TrailSmoke, MapSmoke (ForestCamp, MistMarsh, SkyIsle), InteractSmoke, RowanMotionCheck
+  (MapSmoke now creates its `../GnomesDay_Anim` shot folder itself).
+- Player Settings → Run In Background on (was off; `NetSession` also sets it at runtime). Verified: both windows keep
+  simulating and stay connected without focus.
+- Two-instance test in the Windows build (host + client 127.0.0.1:7777, windowed 1280x720): both see 2 gnomes, same
+  seed. Screenshots: `Screenshots/stage2/coop_host_sees_gnome2.png`, `coop_client_sees_host.png`,
+  `coop_two_windows_1280x720.png`; raw results `nettest_host.txt`, `nettest_client.txt`.
+- Fixed: remote gnomes were invisible (only the name tag) — `RowanPhysics` moves Rowan's meshes onto its physics
+  bodies at Awake, so the cloned rig had no meshes. `RowanPhysics.Skins` now records (rig transform → skin) and
+  `NetworkGnome` puts mesh copies back onto the cloned rig. Clone stripping no longer logs "Can't remove" errors.
+- Fixed in `NetTest`: waits in real time (title screen has timeScale 0, the test could hang), host spot found by
+  raycast (was `WorldMap.Height`, wrong on Blender maps → 79 m fall), host screenshot, FPS and periodic state log.
+- FPS (GTX 1650, both instances on one PC): the focused window 45–60 FPS, an unfocused window drops to ~5–12 FPS.
+  Single focused instance before the client joins: ~52–58. The unfocused drop looks like OS/driver throttling of a
+  background window (the simulation keeps running); worth re-checking on two separate PCs.
+- Windows Firewall asks to allow `GnomesDay.exe` on the first host start — the owner must answer it (Allow for private
+  networks) for LAN play; 127.0.0.1 works without it.
+
 ### Left
-- Re-run TrailSmoke / MapSmoke / InteractSmoke / RowanMotionCheck after Unity imports the new packages.
-- Re-test the background pause fix (`runInBackground`) with two running instances.
-- Repeat the two-instance test and take a screenshot that shows the second gnome.
 - Finish the controller polish part of the stage (slide, better ledge grab).
+- Remote gnome visual is a mesh copy of the local rig: held items / cargo are not synced yet.
 - Link the project to Unity Cloud (owner, one-time) and test join by code via Relay.
 
 ## Honest scope note

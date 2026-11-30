@@ -24,9 +24,25 @@ namespace GnomesDay.Net
             Directory.CreateDirectory(t.dir);
         }
 
+        private void LogState()
+        {
+            var s = NetSession.Instance;
+            if (!s || !s.Manager) return;
+            var line = $"NetTest {role}: t={Time.realtimeSinceStartup:F1} gnomes={NetworkGnome.Count} " +
+                       $"clients={(s.Manager.IsServer ? s.Manager.ConnectedClientsIds.Count : -1)} " +
+                       $"spawned={(s.Manager.SpawnManager != null ? s.Manager.SpawnManager.SpawnedObjectsList.Count : -1)} fps={1f / Mathf.Max(1e-4f, Time.smoothDeltaTime):F0}";
+            foreach (var g in FindObjectsByType<NetworkGnome>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                line += $" [owner {g.OwnerClientId} mine {g.IsOwner} active {g.gameObject.activeInHierarchy} at {g.transform.position}]";
+            Debug.Log(line);
+        }
+
+        // realtime everywhere: the title screen pauses the game with timeScale 0
+        private IEnumerator LogLoop() { while (true) { yield return new WaitForSecondsRealtime(2f); LogState(); } }
+
         private IEnumerator Start()
         {
-            yield return new WaitForSeconds(1.5f);
+            StartCoroutine(LogLoop());
+            yield return new WaitForSecondsRealtime(1.5f);
             var fe = FindFirstObjectByType<TrailFrontEnd>();
             if (fe && !fe.Started) fe.Play(false);
             var rowan = FindFirstObjectByType<RowanTraversal>();
@@ -34,31 +50,39 @@ namespace GnomesDay.Net
             if (role == "host" && rowan)
             {
                 Vector3 p = rowan.transform.position + Vector3.forward * 4;
-                p.y = World.WorldMap.Height(p.x, p.z) + .1f;
+                // ground under the new spot (WorldMap.Height only knows the generated world, not the Blender maps)
+                p.y = Physics.Raycast(p + Vector3.up * 30f, Vector3.down, out var hit, 80f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                    ? hit.point.y + .1f : rowan.transform.position.y;
                 rowan.RestoreCheckpoint(p, rowan.Health, rowan.Hunger);
             }
             float until = Time.realtimeSinceStartup + (role == "host" ? 40 : 25);
-            while (Time.realtimeSinceStartup < until && !(role == "client" && NetworkGnome.Count >= 2 && Time.realtimeSinceStartup > until - 15)) yield return null;
-            yield return new WaitForSeconds(2f);
-            if (role == "client")
-            {
-                var cam = Camera.main;
-                foreach (var mb in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
-                    if (mb.GetType().Name == "TrailCamera") mb.enabled = false;
-                foreach (var g in FindObjectsByType<NetworkGnome>(FindObjectsSortMode.None))
-                    if (!g.IsOwner && cam)
-                    {
-                        Vector3 target = g.transform.position + Vector3.up * 1f;
-                        cam.transform.position = target + new Vector3(1.8f, 1.2f, -3.2f);
-                        cam.transform.LookAt(target);
-                    }
-                yield return new WaitForEndOfFrame();
-                ScreenCapture.CaptureScreenshot(Path.Combine(dir, "nettest_client.png"));
-                yield return new WaitForSeconds(1f);
-            }
+            // both roles wait for the second gnome; the client also gives it time to settle
+            while (Time.realtimeSinceStartup < until && !(NetworkGnome.Count >= 2 && (role == "host" || Time.realtimeSinceStartup > until - 15))) yield return null;
+            int gnomesSeen = NetworkGnome.Count;
+            // FPS over a 5 s window with both gnomes in the world (real play camera, before the test camera move)
+            int f0 = Time.frameCount; float t0 = Time.realtimeSinceStartup;
+            yield return new WaitForSecondsRealtime(5f);
+            float fps = (Time.frameCount - f0) / (Time.realtimeSinceStartup - t0);
+            var cam = Camera.main;
+            foreach (var mb in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
+                if (mb.GetType().Name == "TrailCamera") mb.enabled = false;
+            foreach (var g in FindObjectsByType<NetworkGnome>(FindObjectsSortMode.None))
+                if (!g.IsOwner && cam)
+                {
+                    Vector3 target = g.transform.position + Vector3.up * 1f;
+                    cam.transform.position = target + new Vector3(1.8f, 1.2f, -3.2f);
+                    cam.transform.LookAt(target);
+                }
+            yield return new WaitForEndOfFrame();
+            ScreenCapture.CaptureScreenshot(Path.Combine(dir, $"nettest_{role}.png"));
+            yield return new WaitForSecondsRealtime(1f);
+            // the host stays up until the client has taken its shot and left (or the timeout)
+            if (role == "host")
+                while (Time.realtimeSinceStartup < until + 20 && NetworkGnome.Count >= 2) yield return null;
             File.WriteAllText(Path.Combine(dir, $"nettest_{role}.txt"),
                 $"role {role}\nlistening {s.Manager.IsListening}\nconnected {s.Manager.IsConnectedClient || s.Manager.IsServer}\n" +
-                $"gnomes {NetworkGnome.Count}\nseed {NetSession.Seed}\nstatus {s.Status}\n");
+                $"gnomes {gnomesSeen}\nseed {NetSession.Seed}\nfps {fps:F1}\nresolution {Screen.width}x{Screen.height}\n" +
+                $"runInBackground {Application.runInBackground}\nstatus {s.Status}\n");
             Application.Quit();
         }
     }

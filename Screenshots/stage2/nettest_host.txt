@@ -1,0 +1,9 @@
+role host
+listening True
+connected True
+gnomes 2
+seed 2026334
+fps 11,1
+resolution 1280x720
+runInBackground True
+status Хост · гномів: 2/4
