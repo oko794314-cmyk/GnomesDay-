@@ -95,8 +95,12 @@ namespace GnomesDay.Editor
             }
         }
 
-        private static string Shot(string label) =>
-            Path.GetFullPath($"../GnomesDay_Anim/unity_{EditorSceneManager.GetActiveScene().name}_{label}.png");
+        private static string Shot(string label)
+        {
+            string dir = Path.GetFullPath("../GnomesDay_Anim");
+            Directory.CreateDirectory(dir);   // fresh clones have no shot folder next to the project
+            return Path.Combine(dir, $"unity_{EditorSceneManager.GetActiveScene().name}_{label}.png");
+        }
 
         private static void Next()
         {
