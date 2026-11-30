@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.Linq;
+using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -11,6 +13,15 @@ namespace GnomesDay.Net
     public sealed class NetworkGnome : NetworkBehaviour
     {
         private readonly NetworkVariable<GnomeState> state = new(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        private readonly NetworkVariable<GnomeCargo> cargo = new(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+        private TrailCargo localCargo;
+        private CapsuleCollider remoteCapsule;
+        private Transform remotePack;
+        // remote side: what this gnome is shown carrying (item name -> mesh copy) and the scene items it hides
+        private readonly Dictionary<string, Transform> carried = new();
+        private readonly Dictionary<string, ForageItem> hiddenItems = new();
+        public GnomeCargo Cargo => cargo.Value;
+        public byte Flags => state.Value.flags;
         private RowanTraversal local;
         private Transform[] localChannels;
         private Transform visual;
@@ -29,6 +40,7 @@ namespace GnomesDay.Net
 
         public override void OnNetworkDespawn()
         {
+            foreach (var name in hiddenItems.Keys.ToList()) Release(name);
             if (visual) Destroy(visual.gameObject);
         }
 
@@ -57,7 +69,7 @@ namespace GnomesDay.Net
                     float k = skin.lossyScale.x / Mathf.Max(1e-5f, target.lossyScale.x);
                     foreach (Transform child in skin)
                     {
-                        if (!child.GetComponent<Renderer>()) continue;
+                        if (!child.GetComponent<Renderer>() || child.GetComponent<ForageItem>()) continue;   // not our own stowed items
                         var copy = Instantiate(child.gameObject, dst).transform;
                         copy.name = child.name;
                         copy.localPosition = child.localPosition * k;
@@ -82,6 +94,8 @@ namespace GnomesDay.Net
             remoteChannels = srcCh.Select(ch => ch ? FindByPath(visual, source.transform, ch) : null).ToArray();
             var col = clone.AddComponent<CapsuleCollider>();
             col.center = Vector3.up * .83f; col.height = 1.66f; col.radius = .3f;
+            remoteCapsule = col;
+            remotePack = source.pack ? FindByPath(visual, source.transform, source.pack) : null;
             var rb = clone.AddComponent<Rigidbody>(); rb.isKinematic = true;
             clone.AddComponent<NoClimb>();
             var label = new GameObject("Name").AddComponent<TextMesh>();
@@ -115,11 +129,114 @@ namespace GnomesDay.Net
             if (Time.unscaledTime < nextSend) return;
             nextSend = Time.unscaledTime + .05f;
             var s = new GnomeState { position = local.transform.position, yaw = local.transform.eulerAngles.y };
-            s.flags = (byte)((local.IsClimbing ? 1 : 0) | (local.IsTumbling ? 2 : 0));
+            if (!localCargo) localCargo = local.GetComponent<TrailCargo>();
+            s.flags = (byte)((local.IsClimbing ? 1 : 0) | (local.IsTumbling ? 2 : 0) | (local.IsCrouched ? 4 : 0) |
+                (localCargo && localCargo.HandsFull ? 8 : 0) | (local.IsSliding ? 16 : 0) | (local.IsMantling ? 32 : 0));
             for (int i = 0; i < localChannels.Length; i++)
                 if (localChannels[i]) s.Set(i, localChannels[i].localPosition, localChannels[i].localRotation);
             state.Value = s;
             transform.SetPositionAndRotation(s.position, Quaternion.Euler(0, s.yaw, 0));
+            if (localCargo)
+            {
+                var c = new GnomeCargo { held = Id(localCargo.Held) };
+                for (int i = 0; i < 4 && i < localCargo.SlotCount; i++) c.SetSlot(i, Id(localCargo.ItemAt(i)));
+                if (!c.Same(cargo.Value)) cargo.Value = c;
+            }
+        }
+
+        private static FixedString64Bytes Id(ForageItem item)
+        {
+            var f = new FixedString64Bytes();
+            if (item) f.CopyFromTruncated(item.name);
+            return f;
+        }
+
+        // ---------------------------------------------------------------- remote cargo
+        private void ShowCargo()
+        {
+            var c = cargo.Value;
+            var wanted = new HashSet<string>();
+            if (c.held.Length > 0) wanted.Add(c.held.ToString());
+            for (int i = 0; i < 4; i++) if (c.Slot(i).Length > 0) wanted.Add(c.Slot(i).ToString());
+            foreach (var name in carried.Keys.ToList()) if (!wanted.Contains(name)) Release(name);
+            if (c.held.Length > 0) Mount(c.held.ToString(), -1);
+            for (int i = 0; i < 4; i++) if (c.Slot(i).Length > 0) Mount(c.Slot(i).ToString(), i);
+        }
+
+        private void Mount(string name, int slot)
+        {
+            if (!carried.TryGetValue(name, out var copy) || !copy)
+            {
+                ForageItem item = null;
+                foreach (var f in FindObjectsByType<ForageItem>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                    if (f.name == name && !f.Owner && !hiddenItems.ContainsValue(f)) { item = f; break; }   // never steal what this player holds
+                if (!item) return;   // not in this world (other scene): nothing to draw
+                copy = MeshCopy(item.gameObject, name);
+                carried[name] = copy;
+                hiddenItems[name] = item;
+                SetHidden(item, true);
+            }
+            var kind = hiddenItems.TryGetValue(name, out var src) && src ? src.kind : ForageItem.Kind.Amanita;
+            if (slot < 0 || !remotePack)
+            {
+                if (copy.parent != visual) copy.SetParent(visual, false);
+                copy.SetLocalPositionAndRotation(new Vector3(.27f, .57f, .58f), Quaternion.Euler(kind == ForageItem.Kind.Amanita ? 24 : 7, 0, 5));
+            }
+            else
+            {
+                if (copy.parent != remotePack) copy.SetParent(remotePack, false);
+                // same staging as TrailCargo.SeatItem: the tall cap high, the cup tucked in
+                float x = kind == ForageItem.Kind.Amanita ? 0 : kind == ForageItem.Kind.Chanterelle ? -.146f : .152f;
+                float y = kind == ForageItem.Kind.Cup ? .045f : kind == ForageItem.Kind.Chanterelle ? -.07f : -.22f;
+                float z = kind == ForageItem.Kind.Amanita ? -.055f : -.025f;
+                copy.SetLocalPositionAndRotation(new Vector3(x, y, z),
+                    Quaternion.Euler(kind == ForageItem.Kind.Amanita ? -15 : -7, 7, x < 0 ? 13 : x > 0 ? -14 : -4));
+            }
+        }
+
+        // The other gnome let go of (or used up) an item: the scene item comes back where the copy was.
+        private void Release(string name)
+        {
+            Vector3 at = carried.TryGetValue(name, out var copy) && copy ? copy.position : transform.position + Vector3.up;
+            if (copy) Destroy(copy.gameObject);
+            carried.Remove(name);
+            if (hiddenItems.TryGetValue(name, out var item) && item)
+            {
+                item.transform.SetParent(null, true);
+                item.transform.position = at;
+                item.Body.position = at;
+                SetHidden(item, false);
+            }
+            hiddenItems.Remove(name);
+        }
+
+        private static void SetHidden(ForageItem item, bool hidden)
+        {
+            foreach (var r in item.GetComponentsInChildren<Renderer>(true)) r.enabled = !hidden;
+            foreach (var c in item.GetComponentsInChildren<Collider>(true)) c.enabled = !hidden;
+            var body = item.Body;
+            if (hidden) { body.linearVelocity = Vector3.zero; body.angularVelocity = Vector3.zero; }
+            body.isKinematic = hidden;
+            body.detectCollisions = !hidden;
+        }
+
+        private static Transform MeshCopy(GameObject source, string name)
+        {
+            var holder = new GameObject("copy holder");
+            holder.SetActive(false);
+            var copy = Instantiate(source, holder.transform);
+            copy.name = name + " (carried by a remote gnome)";
+            var comps = copy.GetComponentsInChildren<Component>(true);
+            for (int i = comps.Length - 1; i >= 0; i--)
+            {
+                var c = comps[i];
+                if (!c || c is Transform || c is MeshFilter || c is MeshRenderer) continue;
+                DestroyImmediate(c);
+            }
+            foreach (var r in copy.GetComponentsInChildren<Renderer>(true)) r.enabled = true;
+            copy.transform.SetParent(null, false);
+            Destroy(holder);
+            return copy.transform;
         }
 
         private void Show()
@@ -127,6 +244,13 @@ namespace GnomesDay.Net
             var s = state.Value;
             transform.SetPositionAndRotation(s.position, Quaternion.Euler(0, s.yaw, 0));
             if (!visual) { BuildVisual(); if (!visual) return; }
+            bool low = (s.flags & (4 | 16)) != 0;   // crouched or sliding: a lower bump capsule
+            if (remoteCapsule)
+            {
+                remoteCapsule.height = Mathf.MoveTowards(remoteCapsule.height, low ? 1.2f : 1.66f, Time.deltaTime * 4f);
+                remoteCapsule.center = Vector3.up * (remoteCapsule.height * .5f);
+            }
+            ShowCargo();
             float k = 1 - Mathf.Exp(-Time.deltaTime * 14f);
             if (!hasShown || (visual.position - s.position).sqrMagnitude > 25) { shown = s; hasShown = true; visual.position = s.position; }
             visual.SetPositionAndRotation(Vector3.Lerp(visual.position, s.position, k), Quaternion.Slerp(visual.rotation, Quaternion.Euler(0, s.yaw, 0), k));

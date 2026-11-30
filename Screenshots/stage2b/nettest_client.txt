@@ -1,0 +1,12 @@
+role client
+listening True
+connected True
+gnomes 2
+seed 2026334
+fps 50,2
+resolution 1280x720
+runInBackground True
+status У грі як гість
+remote held Chanterelle / collectible
+remote slot0 Amanita / physical forage
+remote flags 8

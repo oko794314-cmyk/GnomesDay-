@@ -62,6 +62,25 @@ namespace GnomesDay.Net
         private void Start()
         {
             var args = Environment.GetCommandLineArgs();
+            // -gdscene <name>: switch to that build scene first, then host / join (player objects live in the scene)
+            int sc = Array.IndexOf(args, "-gdscene");
+            if (sc >= 0 && sc + 1 < args.Length && UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != args[sc + 1])
+            {
+                UnityEngine.SceneManagement.SceneManager.sceneLoaded += AfterSceneSwitch;
+                UnityEngine.SceneManagement.SceneManager.LoadScene(args[sc + 1]);
+                return;
+            }
+            StartFromArgs(args);
+        }
+
+        private void AfterSceneSwitch(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+        {
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= AfterSceneSwitch;
+            StartFromArgs(Environment.GetCommandLineArgs());
+        }
+
+        private void StartFromArgs(string[] args)
+        {
             int h = Array.IndexOf(args, "-gdhost"), j = Array.IndexOf(args, "-gdjoin");
             if (h >= 0) Host(h + 1 < args.Length && int.TryParse(args[h + 1], out int hp) ? hp : DefaultPort);
             else if (j >= 0 && j + 1 < args.Length) Join(args[j + 1], j + 2 < args.Length && int.TryParse(args[j + 2], out int jp) ? jp : DefaultPort);

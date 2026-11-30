@@ -86,9 +86,30 @@ Committed as WIP from DESKTOP-3OUMKK4 (work continues on another PC).
 - Windows Firewall asks to allow `GnomesDay.exe` on the first host start — the owner must answer it (Allow for private
   networks) for LAN play; 127.0.0.1 works without it.
 
+### Stage 2b — controller polish + co-op cargo ✅ (2026-11-30, DESKTOP-8ECLPVC)
+- **Slide** (`RowanTraversal.SlideStep`): crouch (Ctrl/C) at a run (> 3.3 m/s, 0.2 s tap buffer) starts a slide that
+  keeps the run (+15%), low friction, gravity along the fall line, light steering, wall hits soak speed; crouching on
+  ground too steep to stand on (normal.y < .72) also slides — controlled, no tumble. Leaves on crouch release, jump
+  (slide-jump keeps momentum), 0.3 s airborne, or running out of speed (ends crouched). Pose: no stride, sits back.
+- **Ledge grab / pull-up** (`FindLedge`): sphere casts at shin/chest/head find the wall, a sphere cast down just behind
+  the face finds a walkable lip, the cast must start in the open (wall ends below reach) and a capsule check needs room
+  to stand. Used on the wall (lip ≤ 1.6 m above the feet, as before) and now also in the air: jumping or falling toward
+  a lip 0.5–1.75 m above the feet pulls Rowan up (stamina .06). Mantle speed scales with the lip height.
+- **Sync**: `GnomeState.flags` now 1 climb, 2 tumble, 4 crouch, 8 holding, 16 slide, 32 mantle (remote bump capsule
+  lowers for crouch/slide; body pose comes through the synced channels). `GnomeCargo` NetworkVariable: held item +
+  4 slots by scene item name; other players hide their copy of that scene item and draw a mesh copy in the gnome's
+  hand / on its backpack; when it is let go the scene item comes back where the copy was.
+- **Tests**: new `MoveSmoke` (run→slide, 50° slope slide, jump→ledge pull-up onto 1.4 m, climb 3.2 m wall→mantle) —
+  passes; TrailSmoke, MapSmoke ×3, InteractSmoke, RowanMotionCheck still pass. Co-op test on Juniper Trail
+  (`-gdscene JuniperTrail`): client sees the host's held Chanterelle and the Amanita in its pack.
+  Shots: `Screenshots/stage2b/` (move_*.png, coop_cargo_*.png, nettest_*.txt).
+- Note: the "headless gnome" in `stage2/coop_host_sees_gnome2.png` was the host's own gnome — first person hides its
+  own head from its camera; NetTest now shows it again for the third-person test shot. Not a gameplay bug.
+
 ### Left
-- Finish the controller polish part of the stage (slide, better ledge grab).
-- Remote gnome visual is a mesh copy of the local rig: held items / cargo are not synced yet.
+- Item pickups are not authoritative yet (two players can grab the same mushroom at the same moment; the scene item
+  reappears where the remote copy was, not where physics would drop it). Fine for the alpha, revisit with world items
+  as NetworkObjects.
 - Link the project to Unity Cloud (owner, one-time) and test join by code via Relay.
 
 ## Honest scope note
