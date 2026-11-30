@@ -112,6 +112,38 @@ Committed as WIP from DESKTOP-3OUMKK4 (work continues on another PC).
   as NetworkObjects.
 - Link the project to Unity Cloud (owner, one-time) and test join by code via Relay.
 
+## Stage 3 — URP + Mushroom Valley 🟡 (first pass done, 2026-11-30, DESKTOP-8ECLPVC)
+
+Backup of the Built-in state: tag `backup-pre-urp-2026-11-30`.
+
+### URP 17.0.4 ✅
+- Clay / Foliage / Surface / Painted rewritten as URP HLSL (`Assets/Scripts/GDURP.hlsl`, `GDURPPasses.hlsl`): URP PBR
+  lights + shadows + SSAO + probes + fog, ShadowCaster / DepthOnly / DepthNormals / Meta passes; wind, pack clip and
+  the painted wrap lighting kept. Unlit shaders (mist, motes, light shafts, dust, sky) work as they are.
+- Post-processing: PPv2 removed (its profiles had never been created, so the Built-in maps actually ran on the old
+  `TrailFinish` fallback). Now URP Volumes day / night (`Assets/Art/Post`, `GDPostSetup`): Bloom, Neutral tonemapping,
+  white balance, colour adjustments, split toning, shadows/midtones/highlights, vignette; SSAO renderer feature; sun
+  shafts as a Full Screen Pass (`GDSunShafts` volume override); SMAA on the camera. `GDURPSetup` builds the pipeline.
+- Look: day = "Light Fantasy" (warm, saturated, soft cool shadows), night = cool and readable. Before / after:
+  `Screenshots/stage3/before_builtin_*`, `after_urp_*`.
+- FPS, player build 1920x1080 windowed, GTX 1650, quality Ultra (GDBenchmark average / 1% low):
+  ForestCamp Built-in 35.6 / 10.8 → URP 39.6 / 16.4; MistMarsh 66.4 → 69.0; SkyIsle 99.4 → 92.2
+  (`Screenshots/stage3/bench_*.txt`). ForestCamp's dense views drop to ~20 FPS on both pipelines (GPU 40 ms).
+- Smokes: all 7 pass on URP; `SmokeWarmup` holds Trail/Move smokes until the shader cache is warm.
+
+### Mushroom Valley (`Assets/Scenes/MushroomValleyTerrain.unity`) 🟡
+- `ValleyBuilder` (menu Gnomes Day/Build Mushroom Valley): 960 x 960 m, 2x2 Unity Terrain tiles, seeded
+  domain-warped noise — high ridged rims, rolling meadows, terraced mesas with cliff bands, a winding river in a flood
+  valley, a flat camp clearing (spawn). Free movement, no fixed routes; any terrain cliff and big prop can be climbed.
+- 1454 kit props (1249 solid / climbable): giant parasol + bell mushrooms with coloured caps, broad trees (trunk +
+  canopy merged), pines on the rims, ferns, moss boulders, crystals, glow caps, fallen trees; grass / flower detail
+  meshes; 194 glow light spots; valley grade volume; invisible border walls; 7 GD_View bench views.
+- FPS (same setup): **57.6 average, 1% low 37.2** (views 48–76). Shots: `Screenshots/stage3/valley/`.
+- Known / next: rims read too uniformly green (rock layer barely shows — needs slope/height-based rock + snow-free
+  stone colour), meadows want more density close to the player (detail meshes are non-instanced: instanced terrain
+  details with the GD shaders drew long streaks), the river needs a proper water shader, no gameplay content yet
+  (acorn goal, camps, ropes); the co-op IMGUI panel shows on the title screen in bench shots.
+
 ## Honest scope note
 The brief describes months of team work. Each stage ends in a working, committed state with real screenshots and
 measured FPS; whatever does not fit stays listed here as the next tasks.
