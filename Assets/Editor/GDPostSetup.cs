@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
@@ -9,7 +9,7 @@ namespace GnomesDay.Editor
 {
     // Creates the URP Volume profiles (Assets/Art/Post/GD_URP_Day / GD_URP_Night) and Resources/GDPostConfig.
     // Existing profiles are kept as they are, so inspector tweaks survive; "Reset" rewrites them with the defaults.
-    // Warm day, cool night, Neutral tonemapping (matches the Built-in look of the maps).
+    // Light Fantasy day (warm, saturated, coloured shadows), fairy-tale night (cool, readable); Neutral tonemapping.
     public static class GDPostSetup
     {
         private const string Dir = "Assets/Art/Post";
@@ -56,30 +56,41 @@ namespace GnomesDay.Editor
             if (!p) { p = ScriptableObject.CreateInstance<VolumeProfile>(); AssetDatabase.CreateAsset(p, path); }
             foreach (var c in p.components.ToArray()) { p.Remove(c.GetType()); Object.DestroyImmediate(c, true); }
 
-            // Neutral tonemapping keeps the storybook mid-tones of the Built-in look (ACES crushed them on these
-            // mostly-LDR scenes); the grade only warms / cools and adds a little contrast.
+            // Day = "Light Fantasy" (Kena / Trine): warm sun, rich colour, clear light/shadow contrast, soft coloured
+            // (cool violet-blue) shadows. Night = fairy-tale dark but readable: cool, low saturation, glows bloom.
+            // Neutral tonemapping keeps the storybook mid-tones (ACES crushed them on these scenes).
             var bloom = Add<Bloom>(p);
-            bloom.intensity.Override(isNight ? .9f : .4f);
-            bloom.threshold.Override(isNight ? .85f : 1.0f);
-            bloom.scatter.Override(isNight ? .75f : .65f);
-            bloom.tint.Override(isNight ? new Color(.85f, .9f, 1.1f) : new Color(1.05f, .96f, .85f));
+            bloom.intensity.Override(isNight ? 1.0f : .6f);
+            bloom.threshold.Override(isNight ? .8f : .95f);
+            bloom.scatter.Override(isNight ? .75f : .7f);
+            bloom.tint.Override(isNight ? new Color(.85f, .9f, 1.1f) : new Color(1.06f, .95f, .82f));
 
             var tone = Add<Tonemapping>(p);
             tone.mode.Override(TonemappingMode.Neutral);
 
             var wb = Add<WhiteBalance>(p);
-            wb.temperature.Override(isNight ? -14f : 5f);
-            wb.tint.Override(isNight ? 4f : 2f);
+            wb.temperature.Override(isNight ? -18f : 4f);
+            wb.tint.Override(isNight ? 6f : -3f);
 
             var ca = Add<ColorAdjustments>(p);
-            ca.postExposure.Override(isNight ? .3f : .22f);
-            ca.saturation.Override(isNight ? 4f : 10f);
-            ca.contrast.Override(isNight ? 3f : 7f);
+            ca.postExposure.Override(isNight ? .95f : .65f);
+            ca.saturation.Override(isNight ? 2f : 30f);
+            ca.contrast.Override(isNight ? 6f : 16f);
+
+            var split = Add<SplitToning>(p);
+            split.shadows.Override(isNight ? new Color(.42f, .47f, .62f) : new Color(.50f, .50f, .60f));
+            split.highlights.Override(isNight ? new Color(.72f, .82f, 1f) : new Color(1f, .92f, .78f));
+            split.balance.Override(isNight ? -10f : 0f);
+
+            var smh = Add<ShadowsMidtonesHighlights>(p);
+            smh.shadows.Override(isNight ? new Vector4(.98f, 1f, 1.1f, .1f) : new Vector4(1f, 1f, 1.04f, .06f));
+            smh.midtones.Override(isNight ? new Vector4(1f, 1f, 1.04f, .02f) : new Vector4(1.02f, 1f, .97f, .03f));
+            smh.highlights.Override(isNight ? new Vector4(1f, 1f, 1f, 0f) : new Vector4(1.04f, 1.01f, .95f, 0f));
 
             var vig = Add<Vignette>(p);
-            vig.intensity.Override(isNight ? .24f : .14f);
+            vig.intensity.Override(isNight ? .26f : .12f);
             vig.smoothness.Override(.45f);
-            vig.color.Override(isNight ? new Color(.02f, .03f, .08f) : new Color(.12f, .08f, .04f));
+            vig.color.Override(isNight ? new Color(.02f, .03f, .08f) : new Color(.14f, .09f, .05f));
 
             var shafts = Add<GDSunShafts>(p);
             shafts.intensity.Override(isNight ? .35f : .9f);

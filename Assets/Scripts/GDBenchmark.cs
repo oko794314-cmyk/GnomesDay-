@@ -42,7 +42,7 @@ namespace GnomesDay
                 var load = SceneManager.LoadSceneAsync(scene);
                 while (!load.isDone) yield return null;
             }
-            yield return new WaitForSeconds(2f);
+            yield return new WaitForSecondsRealtime(2f);
             // the bench drives the camera: stop gameplay camera/menu scripts and hide every UI document
             foreach (var mb in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
             {
@@ -52,7 +52,8 @@ namespace GnomesDay
             }
             foreach (var doc in FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None)) doc.gameObject.SetActive(false);
             foreach (var atm in FindObjectsByType<TrailAtmosphere>(FindObjectsSortMode.None)) atm.SetTitleLighting(false);
-            yield return new WaitForSeconds(.5f);
+            Time.timeScale = 1f;   // the title menu pauses the game (timeScale 0)
+            yield return new WaitForSecondsRealtime(.5f);
             var cam = Camera.main;
             var rowan = FindFirstObjectByType<RowanTraversal>();
             var views = Views(rowan ? rowan.transform.position : Vector3.zero);
@@ -63,7 +64,7 @@ namespace GnomesDay
             {
                 cam.transform.SetPositionAndRotation(views[v].position, views[v].rotation);
                 if (rowan) rowan.transform.position = views[v].position - Vector3.up * 1.4f + views[v].rotation * Vector3.back * 2.5f;
-                yield return new WaitForSeconds(1.0f);
+                yield return new WaitForSecondsRealtime(1.0f);
                 var dts = new List<float>();
                 double cpu = 0, gpu = 0; int timed = 0;
                 var timings = new FrameTiming[1];
@@ -81,14 +82,14 @@ namespace GnomesDay
                 }
                 all.AddRange(dts);
                 ScreenCapture.CaptureScreenshot(Path.Combine(outDir, $"{scene}_view{v + 1}.png"));
-                yield return new WaitForSeconds(.5f);
+                yield return new WaitForSecondsRealtime(.5f);
                 report.AppendLine(Line($"view {v + 1} {views[v].name}", dts) +
                     (timed > 0 ? string.Format(CultureInfo.InvariantCulture, "  cpu {0:F2} ms  gpu {1:F2} ms", cpu / timed, gpu / timed) : "  (no FrameTiming data)"));
             }
             report.AppendLine(Line("ALL", all));
             File.WriteAllText(Path.Combine(outDir, $"{scene}_bench.txt"), report.ToString());
             Debug.Log(report.ToString());
-            yield return new WaitForSeconds(.5f);
+            yield return new WaitForSecondsRealtime(.5f);
             Application.Quit();
         }
 
