@@ -23,6 +23,9 @@ Shader "Gnomes Day/Surface"
         _Metallic ("Metallic", Range(0,1)) = 0
         [HDR] _Glow ("Glow", Color) = (0,0,0,0)
         _Wind ("Wind", Float) = 0
+        _CapTint ("Cap tint (mushrooms)", Color) = (1,1,1,1)
+        _CapStart ("Cap starts at object height", Float) = 100000
+        _CapBlend ("Cap edge softness", Float) = 0.3
     }
     SubShader
     {
@@ -39,6 +42,7 @@ Shader "Gnomes Day/Surface"
             half4 _Color; half _PaintAmount; half _BumpScale, _Scale, _DetailContrast;
             half4 _TopColor; half _TopScale, _TopAmount, _TopSharp, _GroundMode, _Glossiness, _Metallic;
             float4 _Glow; float _Wind;
+            half4 _CapTint; float _CapStart, _CapBlend;
         CBUFFER_END
 
         void GDDeform(inout float3 positionOS)
@@ -83,6 +87,8 @@ Shader "Gnomes Day/Surface"
             top = lerp(.5, top, _DetailContrast) * 2;
             float3 paint = dot(i.color.rgb, i.color.rgb) > .02 ? i.color.rgb : float3(1,1,1);
             float3 tint = _Color.rgb * lerp(float3(1,1,1), paint, _PaintAmount);
+            // mushroom variants: tint the cap (above _CapStart in object space), the stem keeps the paint
+            tint *= lerp(float3(1,1,1), _CapTint.rgb, smoothstep(_CapStart, _CapStart + _CapBlend, i.positionOS.y));
             // top layer: upward faces, broken up by the top texture's own luminance
             float topMask = saturate((N.y - (1 - _TopAmount)) * _TopSharp + (dot(top, .333) - 1) * 1.5);
             topMask *= step(.001, _TopAmount);

@@ -1,0 +1,7 @@
+scene MistMarsh  resolution 1920x1080  gpu NVIDIA GeForce GTX 1650  quality Ultra
+view 1 spawn_0: avg 86.0 fps (11.63 ms), 1% low 47.1 fps, frames 344  cpu 11.63 ms  gpu 9.04 ms
+view 2 spawn_72: avg 74.4 fps (13.44 ms), 1% low 49.2 fps, frames 299  cpu 13.45 ms  gpu 11.64 ms
+view 3 spawn_144: avg 46.7 fps (21.43 ms), 1% low 34.7 fps, frames 187  cpu 21.38 ms  gpu 20.23 ms
+view 4 spawn_216: avg 42.8 fps (23.35 ms), 1% low 33.7 fps, frames 172  cpu 23.36 ms  gpu 22.24 ms
+view 5 spawn_288: avg 82.0 fps (12.20 ms), 1% low 54.0 fps, frames 328  cpu 12.20 ms  gpu 10.55 ms
+ALL: avg 66.4 fps (15.07 ms), 1% low 35.0 fps, frames 1330

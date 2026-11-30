@@ -1,0 +1,7 @@
+scene ForestCamp  resolution 1920x1080  gpu NVIDIA GeForce GTX 1650  quality Ultra
+view 1 spawn_0: avg 65.8 fps (15.19 ms), 1% low 46.7 fps, frames 264  cpu 15.18 ms  gpu 14.08 ms
+view 2 spawn_72: avg 39.7 fps (25.17 ms), 1% low 28.6 fps, frames 159  cpu 25.18 ms  gpu 20.40 ms
+view 3 spawn_144: avg 12.5 fps (80.28 ms), 1% low 9.9 fps, frames 50  cpu 79.93 ms  gpu 73.22 ms
+view 4 spawn_216: avg 12.9 fps (77.74 ms), 1% low 11.0 fps, frames 52  cpu 77.78 ms  gpu 73.96 ms
+view 5 spawn_288: avg 47.5 fps (21.06 ms), 1% low 31.9 fps, frames 190  cpu 21.09 ms  gpu 18.53 ms
+ALL: avg 35.6 fps (28.07 ms), 1% low 10.8 fps, frames 715

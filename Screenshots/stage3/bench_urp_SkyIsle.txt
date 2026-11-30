@@ -1,0 +1,7 @@
+scene SkyIsle  resolution 1920x1080  gpu NVIDIA GeForce GTX 1650  quality Ultra
+view 1 spawn_0: avg 119.7 fps (8.35 ms), 1% low 63.7 fps, frames 479  cpu 8.35 ms  gpu 6.75 ms
+view 2 spawn_72: avg 104.7 fps (9.55 ms), 1% low 60.1 fps, frames 419  cpu 9.56 ms  gpu 8.03 ms
+view 3 spawn_144: avg 98.2 fps (10.19 ms), 1% low 59.9 fps, frames 393  cpu 10.19 ms  gpu 8.41 ms
+view 4 spawn_216: avg 64.6 fps (15.49 ms), 1% low 45.9 fps, frames 259  cpu 15.46 ms  gpu 13.51 ms
+view 5 spawn_288: avg 74.0 fps (13.51 ms), 1% low 50.5 fps, frames 297  cpu 13.48 ms  gpu 11.76 ms
+ALL: avg 92.2 fps (10.84 ms), 1% low 47.6 fps, frames 1847

@@ -34,8 +34,13 @@ Shader "Hidden/GnomesDay/SunShafts"
                 float2 p = uv;
                 [unroll] for (int k = 0; k < taps; k++)
                 {
-                    float d = Linear01Depth(SampleSceneDepth(p), _ZBufferParams);
-                    float sky = smoothstep(.97, .999, d);
+                    // sky = nothing drawn there (raw depth at the far plane); far terrain must not count as sky
+                    float raw = SampleSceneDepth(p);
+                #if UNITY_REVERSED_Z
+                    float sky = raw <= 1e-6 ? 1 : 0;
+                #else
+                    float sky = raw >= 1 - 1e-6 ? 1 : 0;
+                #endif
                     float3 s = SAMPLE_TEXTURE2D_X_LOD(_BlitTexture, sampler_LinearClamp, p, 0).rgb;
                     float2 v = (p - _GDSunPos.xy) * float2(aspect, 1);
                     float nearSun = saturate(1 - length(v) / _GDSunPos.z);
