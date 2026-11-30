@@ -1,36 +1,38 @@
 using UnityEngine;
-using UnityEngine.Rendering.PostProcessing;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace GnomesDay
 {
-    // Global Volume for the Built-in pipeline (Post Processing Stack v2): Bloom, Color Grading with ACES tonemapping,
-    // light Vignette, ambient occlusion and Gnomes Day sun shafts. Two global volumes (day / night profiles from
-    // Resources/GDPostConfig, editable in the inspector) are cross-faded by TrailAtmosphere's time of day.
+    // Global post-processing for URP: two global Volumes (day / night profiles from Resources/GDPostConfig, editable in
+    // the inspector) cross-faded by TrailAtmosphere's time of day. Profiles: Bloom, ACES tonemapping, white balance,
+    // colour adjustments, lift/gamma/gain, vignette and Gnomes Day sun shafts. SSAO and the sun-shaft pass are
+    // renderer features of the GD URP renderer (Assets/Art/URP); SMAA is set on the camera here.
     public sealed class GDPostStack : MonoBehaviour
     {
-        public PostProcessVolume day, night;
+        public Volume day, night;
+        private Camera cam;
         public static Vector3 SunDirection = new Vector3(.4f, .6f, .3f);   // towards the sun, world space
         public static Color SunColor = new Color(1f, .85f, .6f);
         public static float NightBlend;
 
-        public static bool Attach(Camera cam)
+        public static bool Attach(Camera camera)
         {
             var cfg = Resources.Load<GDPostConfig>("GDPostConfig");
-            if (!cam || !cfg || !cfg.resources || !cfg.day) return false;
-            var layer = cam.GetComponent<PostProcessLayer>();
-            if (!layer)
+            if (!camera || !cfg || !cfg.day) return false;
+            var data = camera.GetUniversalAdditionalCameraData();
+            if (data)
             {
-                layer = cam.gameObject.AddComponent<PostProcessLayer>();
-                layer.Init(cfg.resources);
+                data.renderPostProcessing = true;
+                data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+                data.antialiasingQuality = AntialiasingQuality.Medium;
+                data.stopNaN = true;
+                data.volumeLayerMask = 1 << cfg.volumeLayer;
+                data.volumeTrigger = camera.transform;
+                data.requiresDepthTexture = true;
             }
-            layer.volumeTrigger = cam.transform;
-            layer.volumeLayer = 1 << cfg.volumeLayer;
-            layer.antialiasingMode = PostProcessLayer.Antialiasing.SubpixelMorphologicalAntialiasing;
-            layer.subpixelMorphologicalAntialiasing.quality = SubpixelMorphologicalAntialiasing.Quality.Medium;
-            layer.stopNaNPropagation = true;
-            cam.allowHDR = true;
-            cam.depthTextureMode |= DepthTextureMode.Depth;
-            if (cam.GetComponent<TrailFinish>()) cam.GetComponent<TrailFinish>().enabled = false;
+            camera.allowHDR = true;
+            if (camera.GetComponent<TrailFinish>()) camera.GetComponent<TrailFinish>().enabled = false;
 
             var stack = FindAnyObjectByType<GDPostStack>();
             if (!stack)
@@ -40,13 +42,14 @@ namespace GnomesDay
                 stack.day = Volume(go, cfg.day, 10);
                 stack.night = Volume(go, cfg.night ? cfg.night : cfg.day, 11);
             }
+            stack.cam = camera;
             stack.SetNight(NightBlend);
             return true;
         }
 
-        private static PostProcessVolume Volume(GameObject go, PostProcessProfile profile, float priority)
+        private static Volume Volume(GameObject go, VolumeProfile profile, float priority)
         {
-            var v = go.AddComponent<PostProcessVolume>();
+            var v = go.AddComponent<Volume>();
             v.isGlobal = true;
             v.priority = priority;
             v.sharedProfile = profile;
@@ -58,6 +61,12 @@ namespace GnomesDay
             NightBlend = t;
             if (day) day.weight = 1;
             if (night) night.weight = t;
+        }
+
+        private void LateUpdate()
+        {
+            if (!cam) cam = Camera.main;
+            GDSunShafts.Feed(cam);
         }
 
         // Called by TrailAtmosphere whenever the light changes.

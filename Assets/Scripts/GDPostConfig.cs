@@ -1,15 +1,14 @@
 using UnityEngine;
-using UnityEngine.Rendering.PostProcessing;
+using UnityEngine.Rendering;
 
 namespace GnomesDay
 {
-    // Resources/GDPostConfig.asset: the post-processing resources and the day/night Global Volume profiles.
-    // Created by Gnomes Day/Setup Post Processing; tweak the profiles (Assets/Art/Post) in the inspector.
+    // Resources/GDPostConfig.asset: the day / night URP Volume profiles (Assets/Art/Post).
+    // Created by Gnomes Day/Setup Post Processing (GDPostSetup); tweak the profiles in the inspector.
     [CreateAssetMenu(menuName = "Gnomes Day/Post Config")]
     public sealed class GDPostConfig : ScriptableObject
     {
-        public PostProcessResources resources;
-        public PostProcessProfile day, night;
+        public VolumeProfile day, night;
         public int volumeLayer = 0;
     }
 }

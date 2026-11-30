@@ -30,7 +30,7 @@ namespace GnomesDay
         {
             if (!follow && Camera.main) follow = Camera.main.transform;
             if (!atmosphere) atmosphere = FindFirstObjectByType<TrailAtmosphere>();
-            wingMat = wingMaterial ? wingMaterial : new Material(Shader.Find("Standard"));
+            wingMat = wingMaterial ? wingMaterial : new Material(Shader.Find("Gnomes Day/Clay"));   // URP: Clay takes the same _Color / _Glow block
             moteMat = moteMaterial;
             var wing = WingMesh();
             for (int i = 0; i < butterflies; i++)

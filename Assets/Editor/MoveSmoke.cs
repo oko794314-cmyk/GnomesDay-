@@ -62,7 +62,7 @@ namespace GnomesDay.Editor
 
         private static void Tick()
         {
-            if (!EditorApplication.isPlaying) return;
+            if (!EditorApplication.isPlaying || !SmokeWarmup.Ready()) return;
             try
             {
                 if (!rowan)
