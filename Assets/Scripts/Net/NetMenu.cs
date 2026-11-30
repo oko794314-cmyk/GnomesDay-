@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEngine;
 
 namespace GnomesDay.Net
@@ -42,19 +43,18 @@ namespace GnomesDay.Net
             GUILayout.BeginArea(r, box);
             GUILayout.Label("<b>Кооператив (1–4 гноми)</b>", new GUIStyle(label) { richText = true, fontSize = 20 });
             GUILayout.Label(s.Status, label);
+            // what the friend types: this PC's address in the local network (port 7777)
+            GUILayout.Label("Твій IP (дай другові): " + LocalIp(), new GUIStyle(label) { fontSize = 16 });
             if (!s.Manager.IsListening)
             {
                 if (GUILayout.Button("Створити гру (хост)", button)) { s.Host(); Begin(); }
-                if (GUILayout.Button("Створити гру з кодом", button)) { _ = s.HostWithCode(); Begin(); }
                 GUILayout.Space(6);
                 GUILayout.BeginHorizontal();
                 ip = GUILayout.TextField(ip, field, GUILayout.Width(190));
                 if (GUILayout.Button("За IP", button)) { s.Join(ip); Begin(); }
                 GUILayout.EndHorizontal();
-                GUILayout.BeginHorizontal();
-                code = GUILayout.TextField(code, field, GUILayout.Width(190));
-                if (GUILayout.Button("За кодом", button)) { _ = s.JoinWithCode(code); Begin(); }
-                GUILayout.EndHorizontal();
+                // join by code (Relay) needs the project linked to Unity Cloud: hidden until then
+                GUILayout.Label("Друг вводить твій IP і тисне «За IP».", new GUIStyle(label) { fontSize = 15 });
             }
             else
             {
@@ -63,6 +63,22 @@ namespace GnomesDay.Net
                 if (GUILayout.Button("Вийти з коопу", button)) s.Leave();
             }
             GUILayout.EndArea();
+        }
+
+        private static string localIp;
+
+        private static string LocalIp()
+        {
+            if (localIp != null) return localIp;
+            try
+            {
+                var ips = System.Net.Dns.GetHostAddresses(System.Net.Dns.GetHostName());
+                localIp = string.Join(", ", System.Array.FindAll(ips, a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork &&
+                    !System.Net.IPAddress.IsLoopback(a)).Select(a => a.ToString()));
+            }
+            catch { localIp = ""; }
+            if (string.IsNullOrEmpty(localIp)) localIp = "127.0.0.1";
+            return localIp;
         }
 
         private void Begin()

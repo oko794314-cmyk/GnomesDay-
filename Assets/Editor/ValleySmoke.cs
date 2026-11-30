@@ -51,7 +51,10 @@ namespace GnomesDay.Editor
                     foreach (var tc in Object.FindObjectsByType<TrailCamera>(FindObjectsSortMode.None)) tc.enabled = false;
                     Require(acorn && goal && acorn.oak == goal.transform, "golden acorn and Great Oak goal are linked");
                     var beam = acorn.GetComponentsInChildren<LineRenderer>().FirstOrDefault(l => l.name == "Guiding beam");
-                    Require(beam && beam.enabled && beam.positionCount > 2, "the acorn casts its guiding beam");
+                    Require(beam && !beam.enabled, "no guiding beam while the acorn lies on the ground");
+                    Require(rowan.GetComponent<TrailCargo>().TakeForTest(acorn.GetComponent<ForageItem>()), "the acorn is taken into the hands");
+                    acorn.SendMessage("Update");
+                    Require(beam.enabled && beam.positionCount > 2, "the held acorn casts its guiding beam");
                     Vector3 a = beam.GetPosition(0), b = beam.GetPosition(beam.positionCount - 1);
                     Require(Vector3.Distance(b, goal.transform.position) < Vector3.Distance(a, goal.transform.position) - 5f, "the beam points to the Oak");
                     Require(acorn.GetComponentInChildren<Light>(), "the acorn glows");
@@ -84,6 +87,7 @@ namespace GnomesDay.Editor
                     rowan.ResetForProbe(ground + new Vector3(0, 6.1f, 2.4f));
                     rowan.transform.rotation = Quaternion.identity;   // facing +z, the edge is 0.6 m ahead
                     var cargo = rowan.GetComponent<TrailCargo>();
+                    cargo.Drop();   // let go of the acorn, take a rope coil instead
                     var coil = coils.OrderBy(c => Vector3.Distance(c.transform.position, rowan.transform.position)).First();
                     Require(cargo.TakeForTest(coil), "a rope coil is taken into the hands");
                     ropesBefore = ropes;

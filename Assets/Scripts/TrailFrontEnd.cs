@@ -20,6 +20,7 @@ namespace GnomesDay
         // Worlds offered on the title screen; a world appears only when its scene is in the build settings.
         public static readonly (string scene, string title, string about)[] Worlds =
         {
+            ("MushroomValleyTerrain", "Грибна долина", "Велика долина: віднеси золотий жолудь до Великого Дуба."),
             ("ForestCamp", "Лісовий табір", "Старт біля наметів. Звідси жолудь вирушає вгору."),
             ("MistMarsh", "Туманне болото", "Руїни, верби й світляні гриби. Вночі світиться."),
             ("SkyIsle", "Небесний острів", "Вершина: велике дерево над водою, мости й хатинки."),

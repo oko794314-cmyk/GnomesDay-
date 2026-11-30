@@ -28,7 +28,9 @@ namespace GnomesDay.Editor
             if (string.IsNullOrEmpty(dir)) dir = System.IO.Path.GetFullPath("Builds/Windows");
             var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToList();
             // the hand-designed five-tier world is the main game; the hand-made maps stay in the build after it
-            string first = scenes.Contains(TrailBuilder.MapWorldScene) ? TrailBuilder.MapWorldScene : TrailBuilder.MapScenePath("ForestCamp");
+            // the Mushroom Valley is the test build's game; then the designed world, else the Forest Camp
+            string first = scenes.Contains(TrailBuilder.ValleyScene) ? TrailBuilder.ValleyScene
+                : scenes.Contains(TrailBuilder.MapWorldScene) ? TrailBuilder.MapWorldScene : TrailBuilder.MapScenePath("ForestCamp");
             if (scenes.Remove(first)) scenes.Insert(0, first);
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {

@@ -3,7 +3,7 @@ using UnityEngine;
 namespace GnomesDay.World
 {
     // The living golden acorn: the expedition carries it to the Great Oak. It glows and breathes light, casts a guiding
-    // beam toward the Oak, gives a little hop now and then when it lies free on the ground, and raises a tall beacon
+    // beam toward the Oak while held in the hands, gives a little hop now and then when it lies free on the ground, and raises a tall beacon
     // when no gnome is near it so it can be found again. It is a normal ForageItem: carried, stowed and synced like any.
     [RequireComponent(typeof(ForageItem))]
     public sealed class GoldenAcorn : MonoBehaviour
@@ -57,7 +57,10 @@ namespace GnomesDay.World
             float t = Time.time;
             if (glow) glow.intensity = (Delivered ? 3f : 1.5f) + .55f * Mathf.Sin(t * 2.3f);
             Vector3 from = transform.position + Vector3.up * .25f;
-            if (oak && beam && !Delivered)
+            // the guiding beam shines only while a gnome holds the acorn in the hands (not on the ground, not in a pack)
+            bool held = item.Owner && item.Owner.Held == item;
+            if (beam) beam.enabled = held && !Delivered;
+            if (oak && beam && beam.enabled)
             {
                 // a gentle rising arc toward the Oak, with a slow living wobble
                 Vector3 to = oak.position + Vector3.up * 8f;
