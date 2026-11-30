@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: MV_RiverWater
-  m_Shader: {fileID: 4800000, guid: d727ba522941a8249afb4a4386034d3f, type: 3}
+  m_Shader: {fileID: 4800000, guid: bde2a4272d3bc9e42b36c6bfc20260bd, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -25,13 +25,22 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
+    - _DepthRange: 2.2
+    - _FoamWidth: 0.45
     - _Glossiness: 0.72
     - _Grain: 3
+    - _Ripple: 0.9
+    - _RippleStrength: 0.35
+    - _Smoothness: 0.92
     - _TrailMix: 0
     m_Colors:
     - _Color: {r: 0.07, g: 0.2, b: 0.24, a: 1}
+    - _Deep: {r: 0.04, g: 0.17, b: 0.27, a: 0.93}
+    - _Flow: {r: 0, g: -0.7, b: 0, a: 0}
+    - _Foam: {r: 0.93, g: 0.97, b: 0.95, a: 1}
     - _Glow: {r: 0.01, g: 0.03, b: 0.035, a: 1}
     - _PackClip: {r: 0, g: 0, b: 0, a: 1}
+    - _Shallow: {r: 0.2, g: 0.58, b: 0.56, a: 0.55}
     - _TrailTint: {r: 0.5, g: 0.3, b: 0.15, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

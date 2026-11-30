@@ -45,14 +45,14 @@ Shader "Gnomes Day/Surface"
             half4 _CapTint; float _CapStart, _CapBlend;
         CBUFFER_END
 
-        void GDDeform(inout float3 positionOS)
+        void GDDeform(inout float3 positionWS, float3 positionOS)
         {
             if (_Wind > 0)
             {
-                float3 wp = TransformObjectToWorld(positionOS);
+                float3 wp = positionWS;
                 float h = max(positionOS.y, 0);
                 float s = sin(_Time.y * 1.7 + wp.x * .35 + wp.z * .27) + .4 * sin(_Time.y * 3.1 + wp.z * .9);
-                positionOS.xz += s * _Wind * h * h;
+                positionWS.xz += s * _Wind * h * h;
             }
         }
         float GDClipOf(GDVaryings i) { return 1; }

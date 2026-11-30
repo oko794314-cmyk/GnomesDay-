@@ -26,14 +26,13 @@ Shader "Gnomes Day/Painted"
             float4 _MainTex_ST; half4 _Color; half _Glossiness, _Wrap, _PaintedLight; float4 _Glow; float _Wind, _WindSpeed;
         CBUFFER_END
 
-        void GDDeform(inout float3 positionOS)
+        void GDDeform(inout float3 positionWS, float3 positionOS)
         {
-            float3 wp = TransformObjectToWorld(positionOS);
+            float3 wp = positionWS;
             float h = max(0, positionOS.y);
             float t = _Time.y * _WindSpeed;
             float sway = sin(t + wp.x * .35 + wp.z * .27) * .7 + sin(t * 2.3 + wp.x * 1.3 - wp.z * .9) * .3;
-            float3 bend = float3(sway, 0, sway * .6) * _Wind * h * h;
-            positionOS += mul((float3x3)GetWorldToObjectMatrix(), bend);
+            positionWS += float3(sway, 0, sway * .6) * _Wind * h * h;
         }
         float GDClipOf(GDVaryings i) { return 1; }
 

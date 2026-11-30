@@ -45,16 +45,15 @@ Shader "Gnomes Day/Foliage"
             return lerp(lerp(a.x,a.y,f.y),lerp(b.x,b.y,f.y),f.z);
         }
 
-        void GDDeform(inout float3 positionOS)
+        void GDDeform(inout float3 positionWS, float3 positionOS)
         {
             // gentle sway: grows with height above the mesh origin, phase from world position, two frequencies
-            float3 wp = TransformObjectToWorld(positionOS);
+            float3 wp = positionWS;
             float h = max(0, positionOS.y);
             float t = _Time.y * _WindSpeed;
             float sway = sin(t + wp.x * .35 + wp.z * .27) * .7 + sin(t * 2.3 + wp.x * 1.3 - wp.z * .9) * .3;
             float gust = .65 + .35 * sin(t * .23 + wp.x * .05);
-            float3 bend = float3(sway, 0, sway * .6) * _Wind * gust * h * h;
-            positionOS += mul((float3x3)GetWorldToObjectMatrix(), bend);
+            positionWS += float3(sway, 0, sway * .6) * _Wind * gust * h * h;
         }
         float GDClipOf(GDVaryings i) { return dot(float4(i.positionWS, 1), _PackClip); }
 

@@ -1,5 +1,6 @@
 // Gnomes Day: URP passes for the GD lit shaders. Included once per pass, after the shader has defined
-//   void GDDeform(inout float3 positionOS)       vertex wind / sway
+//   void GDDeform(inout float3 positionWS, float3 positionOS)   vertex wind / sway, in world space (no inverse
+//                                                matrix: instanced terrain details have no valid one)
 //   GDSurface GDSurfaceOf(GDVaryings i)           the surface (albedo, normal, smoothness, emission, clip)
 //   float GDClipOf(GDVaryings i)                  clip value for the shadow / depth passes (< 0 = cut)
 // and, for a custom lighting model, #define GD_CUSTOM_LIGHTING <function(InputData, GDSurface) -> half4>.
@@ -12,9 +13,8 @@ GDVaryings GDVert(GDAttributes v)
     UNITY_TRANSFER_INSTANCE_ID(v, o);
     UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
     o.positionOS = v.positionOS.xyz;
-    float3 positionOS = v.positionOS.xyz;
-    GDDeform(positionOS);
-    o.positionWS = TransformObjectToWorld(positionOS);
+    o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+    GDDeform(o.positionWS, v.positionOS.xyz);
     o.normalWS = TransformObjectToWorldNormal(v.normalOS);
     o.positionCS = TransformWorldToHClip(o.positionWS);
     o.color = v.color;

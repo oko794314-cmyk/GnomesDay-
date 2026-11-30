@@ -22,6 +22,22 @@ namespace GnomesDay.Editor
             EditorApplication.Exit(0);
         }
 
+        // -executeMethod GnomesDay.Editor.KitInspect.Terrain : splat weights and layer textures of the valley tiles
+        public static void Terrain()
+        {
+            foreach (var path in AssetDatabase.FindAssets("t:TerrainData", new[] { "Assets/World/Valley" }).Select(AssetDatabase.GUIDToAssetPath))
+            {
+                var d = AssetDatabase.LoadAssetAtPath<TerrainData>(path);
+                var a = d.GetAlphamaps(0, 0, d.alphamapWidth, d.alphamapHeight);
+                var sums = new float[d.alphamapLayers];
+                for (int z = 0; z < d.alphamapHeight; z++) for (int x = 0; x < d.alphamapWidth; x++) for (int k = 0; k < sums.Length; k++) sums[k] += a[z, x, k];
+                float n = d.alphamapWidth * d.alphamapHeight;
+                Debug.Log($"TERRAIN {path}: layers {string.Join(", ", d.terrainLayers.Select((l, k) => $"{(l ? l.name : "null")} tex {(l && l.diffuseTexture ? l.diffuseTexture.name : "NONE")} w {sums[k] / n:F2}"))} alphamapTextures {d.alphamapTextureCount}");
+            }
+            var t = Object.FindAnyObjectByType<UnityEngine.Terrain>();
+            EditorApplication.Exit(0);
+        }
+
         private static int Depth(Transform t, Transform root) { int d = 0; while (t && t != root) { d++; t = t.parent; } return d; }
     }
 }

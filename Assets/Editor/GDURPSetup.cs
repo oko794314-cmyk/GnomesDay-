@@ -76,8 +76,8 @@ namespace GnomesDay.Editor
             asset.renderScale = 1f;
             asset.supportsCameraDepthTexture = true;
             asset.supportsCameraOpaqueTexture = false;
-            asset.shadowDistance = 90f;
-            asset.shadowCascadeCount = 4;
+            asset.shadowDistance = 75f;
+            asset.shadowCascadeCount = 3;
             asset.useSRPBatcher = true;
             var a = new SerializedObject(asset);
             a.FindProperty("m_MainLightShadowmapResolution").intValue = 2048;
@@ -85,7 +85,7 @@ namespace GnomesDay.Editor
             a.FindProperty("m_AdditionalLightsPerObjectLimit").intValue = 6;
             a.FindProperty("m_AdditionalLightShadowsSupported").boolValue = false;
             a.FindProperty("m_SoftShadowsSupported").boolValue = true;
-            a.FindProperty("m_Cascade4Split").vector3Value = new Vector3(.06f, .17f, .42f);
+            a.FindProperty("m_Cascade3Split").vector2Value = new Vector2(.12f, .38f);
             a.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(asset);
 

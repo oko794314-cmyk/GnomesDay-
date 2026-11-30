@@ -27,7 +27,7 @@ Shader "Hidden/GnomesDay/SunShafts"
                 float2 uv = i.texcoord;
                 half4 c = SAMPLE_TEXTURE2D_X(_BlitTexture, sampler_LinearClamp, uv);
                 if (_GDSunPos.w <= .001) return c;
-                const int taps = 24;
+                const int taps = 16;
                 float2 delta = (_GDSunPos.xy - uv) * (_GDShaftLength / taps);
                 float aspect = _ScreenParams.x / _ScreenParams.y;
                 float acc = 0, wsum = 0, w = 1;

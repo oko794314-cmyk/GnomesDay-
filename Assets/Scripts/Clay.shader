@@ -41,7 +41,7 @@ Shader "Gnomes Day/Clay"
             return lerp(lerp(a.x,a.y,f.y),lerp(b.x,b.y,f.y),f.z);
         }
 
-        void GDDeform(inout float3 positionOS) { }
+        void GDDeform(inout float3 positionWS, float3 positionOS) { }
         float GDClipOf(GDVaryings i) { return dot(float4(i.positionWS, 1), _PackClip); }
 
         GDSurface GDSurfaceOf(GDVaryings i)

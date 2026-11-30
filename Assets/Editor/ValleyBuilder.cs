@@ -42,10 +42,11 @@ namespace GnomesDay.Editor
             // ---------------------------------------------------------------- terrain
             var layers = new[]
             {
-                ValleyLayer("VL_Grass", "GD_Grass", 9, new Color(.58f, .70f, .44f)),
-                ValleyLayer("VL_Dirt", "GD_Dirt", 7, new Color(.78f, .66f, .52f)),
-                ValleyLayer("VL_Rock", "GD_Rock", 14, new Color(.80f, .76f, .74f)),
-                ValleyLayer("VL_Moss", "GD_Moss", 8, new Color(.50f, .66f, .52f)),
+                // 4 layers = one terrain pass: warm sunny meadow, cool shaded grass, rock, scree / soil
+                ValleyLayer("VL_Meadow", "GD_Grass", 9, new Color(.60f, .62f, .34f)),
+                ValleyLayer("VL_Grass", "GD_Grass", 7, new Color(.36f, .50f, .34f)),
+                ValleyLayer("VL_Rock", "GD_Rock", 11, new Color(.47f, .46f, .48f)),
+                ValleyLayer("VL_Scree", "GD_Dirt", 6, new Color(.66f, .58f, .50f)),
             };
             var kit = ValleyKit();
             int n = (int)(VSize / VTile);
@@ -57,6 +58,10 @@ namespace GnomesDay.Editor
                     float ox = i * VTile, oz = j * VTile;
                     var data = new TerrainData { heightmapResolution = VHeightRes, alphamapResolution = VAlphaRes, baseMapResolution = 512 };
                     data.size = new Vector3(VTile, VMaxHeight, VTile);
+                    // create the asset first: splat maps set before CreateAsset were not saved (every tile came out 100% layer 0)
+                    string path = $"{ValleyDir}/ValleyTile_{i}_{j}.asset";
+                    AssetDatabase.DeleteAsset(path);
+                    AssetDatabase.CreateAsset(data, path);
                     var h = new float[VHeightRes, VHeightRes];
                     for (int z = 0; z < VHeightRes; z++)
                         for (int x = 0; x < VHeightRes; x++)
@@ -69,29 +74,37 @@ namespace GnomesDay.Editor
                         {
                             float wx = ox + (x + .5f) * VTile / VAlphaRes, wz = oz + (z + .5f) * VTile / VAlphaRes;
                             Vector3 nrm = data.GetInterpolatedNormal((x + .5f) / VAlphaRes, (z + .5f) / VAlphaRes);
-                            float rock = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.8f, .6f, nrm.y));
-                            float river = Mathf.SmoothStep(1, 0, Mathf.InverseLerp(14f, 30f, RiverDistance(wx, wz)));
+                            float hgt = data.GetInterpolatedHeight((x + .5f) / VAlphaRes, (z + .5f) / VAlphaRes);
+                            float breakup = Fbm(wx * .045f + 3, wz * .045f + 9, 3);
+                            // rock: steep faces (from ~32 deg), and the high ridges whatever their slope
+                            float rock = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.86f, .70f, nrm.y + (breakup - .5f) * .12f));
+                            // high rims are rock even where moderately steep; flat ledges up there stay grassy
+                            float rimZone = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.66f, .82f, Mathf.Sqrt(Sq((wx - VSize * .5f) / (VSize * .5f)) + Sq((wz - VSize * .5f) / (VSize * .5f)))));
+                            rock = Mathf.Max(rock, rimZone * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.97f, .90f, nrm.y)) *
+                                Mathf.SmoothStep(0, 1, Mathf.InverseLerp(60f, 90f, hgt + (breakup - .5f) * 30f)));
+                            // scree / soil: the band below the rock, river banks and the camp
+                            float scree = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.95f, .86f, nrm.y)) * (1 - rock);
+                            float river = Mathf.SmoothStep(1, 0, Mathf.InverseLerp(14f, 26f, RiverDistance(wx, wz)));
                             float camp = Mathf.SmoothStep(1, 0, Mathf.InverseLerp(10f, 22f, Vector2.Distance(new Vector2(wx, wz), Camp)));
-                            float moss = Mathf.Clamp01(Fbm(wx * .011f + 40, wz * .011f, 3) * 1.6f - .45f) + GroveMask(wx, wz) * .6f;
-                            moss = Mathf.Clamp01(moss);
-                            float dirt = Mathf.Max(river * .85f, camp * .7f);
-                            float[] w = { (1 - moss) * (1 - rock) * (1 - dirt), dirt * (1 - rock), rock, moss * (1 - rock) * (1 - dirt) };
+                            float dirt = Mathf.Clamp01(Mathf.Max(scree, Mathf.Max(river * .8f, camp * .7f)));
+                            // warm meadows in open sunny patches, cool grass in the groves and hollows
+                            float warm = Mathf.Clamp01((Fbm(wx * .007f + 40, wz * .007f, 3) - .38f) * 3.2f) * (1 - GroveMask(wx, wz) * .8f);
+                            float green = (1 - rock) * (1 - dirt);
+                            float[] w = { green * warm, green * (1 - warm), rock, dirt * (1 - rock) };
                             float sum = w.Sum();
                             for (int k = 0; k < w.Length; k++) a[z, x, k] = w[k] / Mathf.Max(1e-4f, sum);
                         }
                     data.SetAlphamaps(0, 0, a);
                     Details(data, kit, ox, oz);
-                    string path = $"{ValleyDir}/ValleyTile_{i}_{j}.asset";
-                    AssetDatabase.DeleteAsset(path);
-                    AssetDatabase.CreateAsset(data, path);
+                    EditorUtility.SetDirty(data);
                     var go = Terrain.CreateTerrainGameObject(data);
                     go.name = $"Valley terrain {i},{j}";
                     go.transform.SetParent(root, false);
                     go.transform.position = new Vector3(ox, 0, oz);
                     go.layer = World.WorldMap.GroundLayer;
                     var terrain = go.GetComponent<Terrain>();
-                    terrain.heightmapPixelError = 5; terrain.basemapDistance = 260; terrain.drawInstanced = true;
-                    terrain.detailObjectDistance = 90; terrain.detailObjectDensity = 1f;
+                    terrain.heightmapPixelError = 7; terrain.basemapDistance = 260; terrain.drawInstanced = true;
+                    terrain.detailObjectDistance = 50; terrain.detailObjectDensity = 1f;
                     terrain.treeDistance = 0;
                     terrains[i, j] = terrain;
                 }
@@ -164,6 +177,11 @@ namespace GnomesDay.Editor
             // the Blender preset's mist is tuned for a 200 m map: keep a light aerial perspective over 1 km
             atmosphere.dayPreset.mist = Mathf.Min(atmosphere.dayPreset.mist, .0009f);
             atmosphere.nightPreset.mist = Mathf.Min(atmosphere.nightPreset.mist, .0045f);
+            // aerial perspective: a clear blue sky and blue-grey distance, so far rims step back in layers
+            atmosphere.dayPreset.horizon = new Color(.50f, .70f, .93f);
+            atmosphere.dayPreset.zenith = new Color(.16f, .38f, .82f);
+            atmosphere.dayPreset.mistColor = new Color(.55f, .68f, .86f);
+            atmosphere.dayPreset.mist = .0011f;
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.fog = true; RenderSettings.fogColor = camera.backgroundColor;
 
@@ -235,6 +253,11 @@ namespace GnomesDay.Editor
             meadow += mesaMask * terr * .9f;
             // rims: high ridged mountains closing the valley
             float rim = Mathf.Pow(Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.62f, 1.02f, r)), 1.4f) * (95f + Ridged(wx * .009f, wz * .009f, 4) * 70f);
+            // crags: broken, stepped rock on the upper rims (reads as rock, not smooth green hills)
+            float rimMask = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.72f, .95f, r));
+            float crag = Ridged(wx * .026f + 4, wz * .026f + 8, 3);
+            float steps = Mathf.Floor(crag * 6f) / 6f;
+            rim += rimMask * (crag * 22f + steps * 10f);
             float h = meadow + rim;
 
             // the river's broad flood valley and its bed
@@ -243,7 +266,7 @@ namespace GnomesDay.Editor
             float valley = Mathf.SmoothStep(1, 0, Mathf.InverseLerp(25f, 150f, d));
             h = Mathf.Lerp(h, Mathf.Min(h, water + 3.5f + Fbm(x * .02f, z * .02f, 2) * 3f), valley * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.7f, .95f, r))));
             float bed = Mathf.SmoothStep(1, 0, Mathf.InverseLerp(7f, 16f, d));
-            h = Mathf.Lerp(h, water - 1.6f, bed);
+            h = Mathf.Lerp(h, water - 2.8f, bed);
 
             // the camp clearing: a flat, safe start
             float camp = Mathf.SmoothStep(1, 0, Mathf.InverseLerp(14f, 34f, Vector2.Distance(new Vector2(x, z), Camp)));
@@ -410,7 +433,80 @@ namespace GnomesDay.Editor
             string[] boulders = { "MV_SM_MossBoulder_0_002", "MV_SM_MossBoulder_1_002", "MV_SM_MossBoulder_2_002", "MV_SM_MossBoulder_3_002" };
             string[] crystals = { "FB_SM_Crystals_0", "FB_SM_Crystals_1", "FB_SM_Crystals_2" };
             var groups = new Dictionary<string, Transform>();
-            int placed = 0; solids = 0;
+            int placed = 0, solidCount = 0;
+            // Poisson-disc rejection for big props: a coarse spatial hash of placed trunks / stems
+            var big = new Dictionary<(int, int), List<Vector3>>();
+            bool Free(float x, float z, float radius)
+            {
+                int ix = (int)(x / 20f), iz = (int)(z / 20f);
+                for (int a = -2; a <= 2; a++)
+                    for (int b = -2; b <= 2; b++)
+                        if (big.TryGetValue((ix + a, iz + b), out var list))
+                            foreach (var q in list)
+                                if ((q.x - x) * (q.x - x) + (q.z - z) * (q.z - z) < (radius + q.y) * (radius + q.y)) return false;
+                return true;
+            }
+            bool Put(string choice, float x, float z, float target, float tilt = 8f)
+            {
+                if (choice == null || !kit.TryGetValue(choice, out var piece)) return false;
+                if (target <= 0) target = Mathf.Lerp(piece.minH, piece.maxH, Mathf.Pow(R(), 1.6f));
+                float radius = target > 5f ? target * .32f : 0f;
+                if (radius > 0 && !Free(x, z, radius)) return false;
+                if (radius > 0)
+                {
+                    var key = ((int)(x / 20f), (int)(z / 20f));
+                    if (!big.TryGetValue(key, out var list)) big[key] = list = new List<Vector3>();
+                    list.Add(new Vector3(x, radius, z));
+                }
+                float scale = target / piece.height;
+                float y = VH(x, z) - Mathf.Min(.6f, target * .04f);
+                var rot = Quaternion.Euler((R() - .5f) * tilt, R() * 360f, (R() - .5f) * tilt);
+                if (!groups.TryGetValue(choice, out var g)) { g = new GameObject(choice).transform; g.SetParent(root, false); groups[choice] = g; }
+                var o = new GameObject(choice);
+                o.transform.SetParent(g, false);
+                o.transform.SetPositionAndRotation(new Vector3(x, y, z), rot);
+                o.transform.localScale = Vector3.one * scale;
+                o.AddComponent<MeshFilter>().sharedMesh = piece.mesh;
+                var r = o.AddComponent<MeshRenderer>();
+                r.sharedMaterials = piece.materials;
+                // no BatchingStatic: static batching bakes vertices to world space, the GD shaders read object space (grain, caps)
+                GameObjectUtility.SetStaticEditorFlags(o, StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
+                if (target < 2.2f) o.layer = MapCulling.SmallLayer;
+                else if (target < 9f) o.layer = MapCulling.MediumLayer;
+                if (target < 1.2f) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                if (piece.solid && target >= 1.2f) { o.AddComponent<MeshCollider>().sharedMesh = piece.mesh; solidCount++; }
+                placed++;
+                return true;
+            }
+
+            // landmark groves: a towering parasol (24-32 m) ringed by smaller giants and clusters, seen from afar
+            var centres = new List<Vector2>();
+            for (float gz = 60; gz < VSize - 60; gz += 30)
+                for (float gx = 60; gx < VSize - 60; gx += 30)
+                {
+                    if (GroveMask(gx, gz) < .55f || RiverDistance(gx, gz) < 40f || Vector2.Distance(new Vector2(gx, gz), Camp) < 70f) continue;
+                    float cxx = (gx - VSize * .5f) / (VSize * .5f), czz = (gz - VSize * .5f) / (VSize * .5f);
+                    if (cxx * cxx + czz * czz > .62f * .62f || Normal(gx, gz).y < .9f) continue;
+                    if (centres.Any(c => Vector2.Distance(c, new Vector2(gx, gz)) < 150f)) continue;
+                    centres.Add(new Vector2(gx, gz));
+                }
+            foreach (var c in centres)
+            {
+                Put(Pick(parasols, rnd), c.x, c.y, 24f + R() * 8f, 3f);
+                int ring = 6 + rnd.Next(4);
+                for (int k = 0; k < ring; k++)
+                {
+                    float ang = k * Mathf.PI * 2 / ring + R() * .5f, rad = 14f + R() * 16f;
+                    float x = c.x + Mathf.Cos(ang) * rad, z = c.y + Mathf.Sin(ang) * rad;
+                    if (R() < .6f) Put(Pick(parasols, rnd), x, z, 9f + R() * 9f, 6f); else Put(Pick(bells, rnd), x, z, 6f + R() * 5f, 6f);
+                }
+                for (int k = 0; k < 14; k++)
+                {
+                    float ang = R() * Mathf.PI * 2, rad = 6f + R() * 30f;
+                    Put(R() < .7f ? Pick(clusters, rnd) : "MV_SM_GlowShroom_001", c.x + Mathf.Cos(ang) * rad, c.y + Mathf.Sin(ang) * rad, 0f);
+                }
+            }
+            Debug.Log($"Valley: {centres.Count} landmark groves");
             const float cell = 8f;
             for (float gz = 4; gz < VSize - 4; gz += cell)
                 for (float gx = 4; gx < VSize - 4; gx += cell)
@@ -469,31 +565,9 @@ namespace GnomesDay.Editor
                         else if (pick < .075f) choice = Pick(clusters, rnd);
                         else if (pick < .085f) choice = Pick(ferns, rnd);
                     }
-                    if (choice == null || !kit.TryGetValue(choice, out var piece)) continue;
-                    float target = Mathf.Lerp(piece.minH, piece.maxH, Mathf.Pow(R(), 1.6f));
-                    float scale = target / piece.height;
-                    float y = VH(x, z) - Mathf.Min(.6f, target * .04f);
-                    var rot = Quaternion.Euler((R() - .5f) * 8f, R() * 360f, (R() - .5f) * 8f);
-                    if (!groups.TryGetValue(choice, out var g)) { g = new GameObject(choice).transform; g.SetParent(root, false); groups[choice] = g; }
-                    var o = new GameObject(choice);
-                    o.transform.SetParent(g, false);
-                    o.transform.SetPositionAndRotation(new Vector3(x, y, z), rot);
-                    o.transform.localScale = Vector3.one * scale;
-                    o.AddComponent<MeshFilter>().sharedMesh = piece.mesh;
-                    var r = o.AddComponent<MeshRenderer>();
-                    r.sharedMaterials = piece.materials;
-                    // no BatchingStatic: static batching bakes vertices to world space, the GD shaders read object space (grain, caps)
-                    GameObjectUtility.SetStaticEditorFlags(o, StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
-                    if (target < 2.2f) o.layer = MapCulling.SmallLayer;
-                    else if (target < 9f) o.layer = MapCulling.MediumLayer;
-                    if (target < 1.2f) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    if (piece.solid && target >= 1.2f)
-                    {
-                        o.AddComponent<MeshCollider>().sharedMesh = piece.mesh;
-                        solids++;
-                    }
-                    placed++;
+                    Put(choice, x, z, 0f);
                 }
+            solids = solidCount;
             return placed;
         }
 
@@ -521,13 +595,15 @@ namespace GnomesDay.Editor
                 AssetDatabase.AddObjectToAsset(ca, profile);
             }
             ca.postExposure.Override(0f);      // replaces the day profile's +0.65 (volumes override, not add)
-            ca.saturation.Override(6f);
-            ca.contrast.Override(18f);
+            ca.saturation.Override(-4f);
+            ca.contrast.Override(14f);
             EditorUtility.SetDirty(profile);
             var v = new GameObject("Valley grade (volume)").AddComponent<UnityEngine.Rendering.Volume>();
             v.transform.SetParent(root, false);
             v.isGlobal = true; v.priority = 20; v.sharedProfile = profile;
         }
+
+        private static float Sq(float v) => v * v;
 
         private static string Pick(string[] list, Random rnd) => list[rnd.Next(list.Length)];
 
@@ -548,7 +624,7 @@ namespace GnomesDay.Editor
                 float s = Mathf.Lerp(piece.minH, piece.maxH, .5f) / piece.height;
                 protos.Add(new DetailPrototype
                 {
-                    prototype = prefab, usePrototypeMesh = true, renderMode = DetailRenderMode.VertexLit, useInstancing = false,   // instanced details drew long streaks with the GD shaders
+                    prototype = prefab, usePrototypeMesh = true, renderMode = DetailRenderMode.VertexLit, useInstancing = true,   // GD wind now bends in world space: instancing is safe
                     minWidth = s * .8f, maxWidth = s * 1.25f, minHeight = s * .8f, maxHeight = s * 1.3f, noiseSpread = .4f,
                     healthyColor = Color.white, dryColor = new Color(.95f, .92f, .8f),
                 });
@@ -568,12 +644,12 @@ namespace GnomesDay.Editor
                         float cx = (wx - VSize * .5f) / (VSize * .5f), cz = (wz - VSize * .5f) / (VSize * .5f);
                         if (cx * cx + cz * cz > .85f * .85f) continue;
                         float patch = Fbm(wx * .03f + p * 13, wz * .03f + p * 7, 2);
-                        float want = flower ? (patch - .62f) * 6f : (patch - .35f) * 3f;
+                        float want = flower ? (patch - .55f) * 5f : (patch - .22f) * 2.2f;
                         // integer hash of the detail cell (a float hash lost precision and drew stripes of grass)
                         uint hh = (uint)(x + (int)(ox / VTile) * VDetailRes) * 73856093u ^ (uint)(z + (int)(oz / VTile) * VDetailRes) * 19349663u ^ (uint)(p + 1) * 83492791u;
                         hh ^= hh >> 13; hh *= 0x5bd1e995u; hh ^= hh >> 15;
                         int hash = (int)(hh & 1023u);
-                        layer[z, x] = want > hash / 1024f ? (flower ? 1 : 2) : 0;
+                        layer[z, x] = want > hash / 1024f ? (flower ? 2 : 3) : 0;
                     }
                 data.SetDetailLayer(0, 0, p, layer);
             }
@@ -616,12 +692,9 @@ namespace GnomesDay.Editor
         {
             string path = ValleyDir + "/MV_RiverWater.mat";
             var m = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (!m) { m = new Material(Shader.Find("Gnomes Day/Clay")); AssetDatabase.CreateAsset(m, path); }
-            m.shader = Shader.Find("Gnomes Day/Clay");
-            m.color = new Color(.07f, .20f, .24f);
-            m.SetFloat("_Glossiness", .72f);
-            m.SetFloat("_Grain", 3f);
-            m.SetColor("_Glow", new Color(.01f, .03f, .035f));
+            if (!m) { m = new Material(Shader.Find("Gnomes Day/Water")); AssetDatabase.CreateAsset(m, path); }
+            m.shader = Shader.Find("Gnomes Day/Water");
+            m.SetVector("_Flow", new Vector4(0, -.7f, 0, 0));   // the river runs north -> south
             EditorUtility.SetDirty(m);
             return m;
         }
