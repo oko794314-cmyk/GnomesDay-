@@ -115,9 +115,10 @@ namespace GnomesDay
             Color zenith = Lin(Color.Lerp(a.zenith, b.zenith, t));
             Color mist = Lin(Color.Lerp(a.mistColor, b.mistColor, t));
             // bright, coloured ambience: sky light from the zenith, warm bounce from the horizon, green-gold bounce from the ground
-            RenderSettings.ambientSkyColor = Color.Lerp(zenith, horizon, .35f) * Mathf.Lerp(1.05f, .8f, t);
-            RenderSettings.ambientEquatorColor = Color.Lerp(horizon, key.color, .35f) * Mathf.Lerp(.9f, .6f, t);
-            RenderSettings.ambientGroundColor = Color.Lerp(new Color(.36f, .33f, .18f), mist * .5f, t) * Mathf.Lerp(.75f, .45f, t);
+            // URP: brighter bounce so the undersides of canopies and overhangs read as warm shade, not black
+            RenderSettings.ambientSkyColor = Color.Lerp(zenith, horizon, .35f) * Mathf.Lerp(1.15f, .85f, t);
+            RenderSettings.ambientEquatorColor = Color.Lerp(horizon, key.color, .35f) * Mathf.Lerp(1.1f, .65f, t);
+            RenderSettings.ambientGroundColor = Color.Lerp(new Color(.50f, .47f, .26f), mist * .55f, t) * Mathf.Lerp(1.05f, .5f, t);
             view.backgroundColor = horizon;
             // aerial perspective tinted by the sky (never grey): distant hills melt into the horizon colour
             RenderSettings.fogColor = Color.Lerp(horizon, mist, .35f) * Mathf.Lerp(1f, .7f, t);

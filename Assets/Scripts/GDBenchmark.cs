@@ -47,7 +47,7 @@ namespace GnomesDay
             foreach (var mb in FindObjectsByType<MonoBehaviour>(FindObjectsSortMode.None))
             {
                 string n = mb.GetType().Name;
-                if (n == "TrailCamera" || n == "TrailFrontEnd" || n == "ThirdPersonCamera" || n == "RowanLook" || n == "UIDocument" || n == "GameUI" || n == "TrailUI")
+                if (n == "TrailCamera" || n == "TrailFrontEnd" || n == "ThirdPersonCamera" || n == "RowanLook" || n == "UIDocument" || n == "GameUI" || n == "TrailUI" || n == "NetMenu")
                     mb.enabled = false;
             }
             foreach (var doc in FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None)) doc.gameObject.SetActive(false);

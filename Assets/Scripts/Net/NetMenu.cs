@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace GnomesDay.Net
 {
-    // Minimal co-op panel (title screen, or F2 in game): create a game, join by IP or by code, leave.
+    // Minimal co-op panel (F2 on the title screen or in game; hidden until opened): create a game, join by IP or by code, leave.
     // A styled lobby screen comes with the UI pass; this keeps co-op testable now.
     public sealed class NetMenu : MonoBehaviour
     {
@@ -30,10 +30,12 @@ namespace GnomesDay.Net
             if (!s) return;
             Styles();
             bool title = TrailFrontEnd.BlocksGameplay;
-            if (!title && !open)
+            // closed by default everywhere (title screen too): a small hint, the panel opens with F2
+            if (!open)
             {
-                if (s.Manager.IsListening)
-                    GUI.Label(new Rect(Screen.width - 430, 10, 420, 26), $"{s.Status} · F2 — кооп", new GUIStyle(label) { alignment = TextAnchor.UpperRight, fontSize = 15 });
+                if (s.Manager.IsListening || title)
+                    GUI.Label(new Rect(Screen.width - 430, 10, 420, 26), s.Manager.IsListening ? $"{s.Status} · F2 — кооп" : "F2 — кооператив",
+                        new GUIStyle(label) { alignment = TextAnchor.UpperRight, fontSize = 15 });
                 return;
             }
             var r = new Rect(Screen.width - 380, title ? Screen.height - 420 : 60, 360, 360);
