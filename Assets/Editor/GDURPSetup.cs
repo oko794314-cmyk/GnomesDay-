@@ -16,6 +16,7 @@ namespace GnomesDay.Editor
         private const string Dir = "Assets/Art/URP";
         private const string AssetPath = Dir + "/GD_URP.asset";
         private const string RendererPath = Dir + "/GD_URP_Renderer.asset";
+        private const string HighPath = Dir + "/GD_URP_High.asset";
         private const string ShaftMaterialPath = Dir + "/GD_SunShafts.mat";
         private const string UrpPackage = "Packages/com.unity.render-pipelines.universal";
 
@@ -50,6 +51,8 @@ namespace GnomesDay.Editor
             so.FindProperty("m_Settings.DirectLightingStrength").floatValue = .2f;
             so.FindProperty("m_Settings.Downsample").boolValue = true;     // GTX 1650-class budget
             so.FindProperty("m_Settings.Falloff").floatValue = 60f;
+            so.FindProperty("m_Settings.Samples").enumValueIndex = 2;       // Low (4 samples): GTX 1650 budget
+            so.FindProperty("m_Settings.BlurQuality").enumValueIndex = 1;   // Gaussian
             so.ApplyModifiedPropertiesWithoutUndo();
 
             var shafts = Feature<FullScreenPassRendererFeature>(renderer, "GD Sun Shafts");
@@ -89,14 +92,27 @@ namespace GnomesDay.Editor
             a.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(asset);
 
+            // "High" and below: the same renderer at 0.85 render scale, 2 shadow cascades / 60 m (GTX 1650-class at 1080p).
+            // "Very High" and "Ultra" keep the full asset. The Windows default quality is High.
+            var high = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(HighPath);
+            if (!high) { high = UniversalRenderPipelineAsset.Create(renderer); AssetDatabase.CreateAsset(high, HighPath); }
+            EditorUtility.CopySerialized(asset, high);
+            high.name = "GD_URP_High";
+            high.renderScale = .85f;
+            high.shadowDistance = 60f;
+            high.shadowCascadeCount = 2;
+            EditorUtility.SetDirty(high);
+
             GraphicsSettings.defaultRenderPipeline = asset;
             int current = QualitySettings.GetQualityLevel();
+            int highIndex = System.Array.IndexOf(QualitySettings.names, "High");
             for (int i = 0; i < QualitySettings.names.Length; i++)
             {
                 QualitySettings.SetQualityLevel(i, false);
-                QualitySettings.renderPipeline = asset;
+                QualitySettings.renderPipeline = highIndex >= 0 && i <= highIndex ? high : asset;
             }
             QualitySettings.SetQualityLevel(current, false);
+            // (the Windows default quality "Standalone: 3" = High is set in ProjectSettings/QualitySettings.asset)
 
             GDPostSetup.Ensure(false);
             int converted = ConvertStandardMaterials();

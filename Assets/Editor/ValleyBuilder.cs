@@ -45,7 +45,7 @@ namespace GnomesDay.Editor
                 // 4 layers = one terrain pass: warm sunny meadow, cool shaded grass, rock, scree / soil
                 ValleyLayer("VL_Meadow", "GD_Grass", 9, new Color(.60f, .62f, .34f)),
                 ValleyLayer("VL_Grass", "GD_Grass", 7, new Color(.36f, .50f, .34f)),
-                ValleyLayer("VL_Rock", "GD_Rock", 11, new Color(.47f, .46f, .48f)),
+                ValleyLayer("VL_Rock", "GD_Rock", 5.5f, new Color(.47f, .46f, .48f)),
                 ValleyLayer("VL_Scree", "GD_Dirt", 6, new Color(.66f, .58f, .50f)),
             };
             var kit = ValleyKit();
@@ -95,7 +95,7 @@ namespace GnomesDay.Editor
                             for (int k = 0; k < w.Length; k++) a[z, x, k] = w[k] / Mathf.Max(1e-4f, sum);
                         }
                     data.SetAlphamaps(0, 0, a);
-                    Details(data, kit, ox, oz);
+                    // grass and flowers are drawn by ValleyGrass (instanced, with wind), not as terrain details
                     EditorUtility.SetDirty(data);
                     var go = Terrain.CreateTerrainGameObject(data);
                     go.name = $"Valley terrain {i},{j}";
@@ -123,6 +123,19 @@ namespace GnomesDay.Editor
             var props = new GameObject("Valley props").transform;
             props.SetParent(root, false);
             int placed = PlaceProps(props, kit, out int solids);
+            var grassField = new GameObject("Valley grass (instanced)").AddComponent<World.ValleyGrass>();
+            grassField.transform.SetParent(root, false);
+            KitPiece[] G(params string[] names) => names.Where(kit.ContainsKey).Select(k => kit[k]).ToArray();
+            var grassPieces = G("MV_SM_GrassClump_0", "MV_SM_GrassClump_1", "MV_SM_GrassClump_2", "MV_SM_GrassClump_3");
+            var flowerPieces = G("MV_SM_Flowers_bell", "MV_SM_Flowers_butter", "MV_SM_Flowers_coral", "MV_SM_Flowers_daisy", "MV_SM_Flowers_star");
+            grassField.grassMeshes = grassPieces.Select(k => k.mesh).ToArray();
+            grassField.grassHeights = grassPieces.Select(k => k.height).ToArray();
+            grassField.flowerMeshes = flowerPieces.Select(k => k.mesh).ToArray();
+            grassField.flowerHeights = flowerPieces.Select(k => k.height).ToArray();
+            grassField.grassMaterial = grassPieces.Length > 0 ? grassPieces[0].materials[0] : null;
+            grassField.flowerMaterial = flowerPieces.Length > 0 ? flowerPieces[0].materials[0] : null;
+            foreach (var m in new[] { grassField.grassMaterial, grassField.flowerMaterial }) if (m) { m.enableInstancing = true; EditorUtility.SetDirty(m); }
+            grassField.radius = 38f; grassField.grassDensity = .6f;   // GTX 1650 budget (>= 55 FPS at 1080p)
             var glowMote = FxMaterial("Map_FX_Mote", "Gnomes Day/Mote", null);
             GlowSpots(props.gameObject, glowMote);
 
@@ -309,6 +322,7 @@ namespace GnomesDay.Editor
             public string name;
             public Mesh mesh;
             public Material[] materials;
+            public List<Material[]> variants;     // optional colour variants (tree canopies)
             public float minH, maxH;          // target height range in metres
             public bool solid;
             public float height;              // mesh bounds height
@@ -380,12 +394,36 @@ namespace GnomesDay.Editor
                 mats = CapVariant(file, mats, mesh);
                 // canopy leaves carry pale vertex paint: give them a fresh spring green in the valley
                 foreach (var m in mats)
-                    if (m && m.name.ToLowerInvariant().Contains("leaves") && m.HasProperty("_Color")) m.SetColor("_Color", new Color(.55f, .82f, .42f));
+                    if (m && m.name.ToLowerInvariant().Contains("leaves") && m.HasProperty("_Color")) m.SetColor("_Color", new Color(.40f, .56f, .30f));
                 foreach (var m in mats) if (m) { m.enableInstancing = true; EditorUtility.SetDirty(m); }
-                kit[file] = new KitPiece { name = file, mesh = mesh, materials = mats, minH = min, maxH = max, solid = solid, height = height };
+                kit[file] = new KitPiece { name = file, mesh = mesh, materials = mats, minH = min, maxH = max, solid = solid, height = height,
+                    variants = LeafVariants(mats) };
             }
             Debug.Log($"Valley kit: {kit.Count} pieces");
             return kit;
+        }
+
+        // Muted canopy greens (sage, warm olive, cool moss) so the forest is not one flat lime: one material set each.
+        private static List<Material[]> LeafVariants(Material[] mats)
+        {
+            if (!mats.Any(m => m && m.name.ToLowerInvariant().Contains("leaves"))) return null;
+            var tints = new[] { ("sage", new Color(.40f, .56f, .30f)), ("olive", new Color(.50f, .56f, .26f)), ("moss", new Color(.30f, .48f, .34f)) };
+            var list = new List<Material[]>();
+            foreach (var (tag, tint) in tints)
+                list.Add(mats.Select(m =>
+                {
+                    if (!m || !m.name.ToLowerInvariant().Contains("leaves")) return m;
+                    string path = $"{ValleyDir}/{m.name}_{tag}.mat";
+                    var v = AssetDatabase.LoadAssetAtPath<Material>(path);
+                    if (!v) { v = new Material(m); AssetDatabase.CreateAsset(v, path); }
+                    v.CopyPropertiesFromMaterial(m);
+                    v.shader = m.shader;
+                    v.SetColor("_Color", tint);
+                    v.enableInstancing = true;
+                    EditorUtility.SetDirty(v);
+                    return v;
+                }).ToArray());
+            return list;
         }
 
         // The kit's mushrooms share one pale material; the colour in their names becomes the cap colour (Surface shader
@@ -468,7 +506,7 @@ namespace GnomesDay.Editor
                 o.transform.localScale = Vector3.one * scale;
                 o.AddComponent<MeshFilter>().sharedMesh = piece.mesh;
                 var r = o.AddComponent<MeshRenderer>();
-                r.sharedMaterials = piece.materials;
+                r.sharedMaterials = piece.variants != null && piece.variants.Count > 0 ? piece.variants[rnd.Next(piece.variants.Count)] : piece.materials;
                 // no BatchingStatic: static batching bakes vertices to world space, the GD shaders read object space (grain, caps)
                 GameObjectUtility.SetStaticEditorFlags(o, StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
                 if (target < 2.2f) o.layer = MapCulling.SmallLayer;
@@ -577,6 +615,7 @@ namespace GnomesDay.Editor
             var l = Layer(name, tex, tile, tint);
             l.diffuseRemapMin = Vector4.zero;
             l.diffuseRemapMax = new Vector4(tint.r, tint.g, tint.b, 1);
+            if (name.Contains("Rock")) l.normalScale = 1.15f;
             EditorUtility.SetDirty(l);
             return l;
         }
@@ -617,14 +656,14 @@ namespace GnomesDay.Editor
             foreach (var nm in names)
             {
                 string fbx = $"Assets/Maps/MushroomValley/Kit/{nm}.fbx";
-                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(fbx);
+                var prefab = DetailPrefab(nm, kit);
                 if (!prefab || !kit.TryGetValue(nm, out var piece)) continue;
                 // the detail system renders the prefab's own materials; point them at the converted (Foliage) ones
                 var r = prefab.GetComponentInChildren<MeshRenderer>();
                 float s = Mathf.Lerp(piece.minH, piece.maxH, .5f) / piece.height;
                 protos.Add(new DetailPrototype
                 {
-                    prototype = prefab, usePrototypeMesh = true, renderMode = DetailRenderMode.VertexLit, useInstancing = true,   // GD wind now bends in world space: instancing is safe
+                    prototype = prefab, usePrototypeMesh = true, renderMode = DetailRenderMode.VertexLit, useInstancing = false,  // URP built-in detail shader (instanced GD details did not draw in player builds)
                     minWidth = s * .8f, maxWidth = s * 1.25f, minHeight = s * .8f, maxHeight = s * 1.3f, noiseSpread = .4f,
                     healthyColor = Color.white, dryColor = new Color(.95f, .92f, .8f),
                 });
@@ -653,6 +692,20 @@ namespace GnomesDay.Editor
                     }
                 data.SetDetailLayer(0, 0, p, layer);
             }
+        }
+
+        private static GameObject DetailPrefab(string name, Dictionary<string, KitPiece> kit)
+        {
+            if (!kit.TryGetValue(name, out var piece)) return null;
+            EnsureFolder(ValleyDir + "/Details");
+            string path = $"{ValleyDir}/Details/{name}.prefab";
+            var go = new GameObject(name);
+            go.AddComponent<MeshFilter>().sharedMesh = piece.mesh;
+            var mats = piece.materials.Select(m => { if (m) { m.enableInstancing = true; EditorUtility.SetDirty(m); } return m; }).ToArray();
+            go.AddComponent<MeshRenderer>().sharedMaterials = mats;
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, path);
+            Object.DestroyImmediate(go);
+            return prefab;
         }
 
         // ================================================================ water, walls, views
@@ -719,7 +772,7 @@ namespace GnomesDay.Editor
                 (Camp + new Vector2(0, -4), Camp + new Vector2(10, 60), 1.6f),           // camp, looking up the valley
                 (new Vector2(RiverX(330) + 24, 330), new Vector2(RiverX(450), 450), 1.6f), // on the river bank
                 (new Vector2(300, 520), new Vector2(380, 600), 1.6f),                     // inside the meadows / groves
-                (new Vector2(480, 480), new Vector2(480, 900), 12f),                      // centre, long view to the north rims
+                (Camp + new Vector2(0, -30), new Vector2(480, 700), 28f),                 // above the camp: the whole valley to the north rims
                 (new Vector2(160, 250), new Vector2(520, 520), 40f),                      // up on the western slopes, valley overlook
                 (new Vector2(650, 700), new Vector2(560, 560), 1.6f),                     // north-east groves
             };

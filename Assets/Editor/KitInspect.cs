@@ -32,6 +32,15 @@ namespace GnomesDay.Editor
                 var sums = new float[d.alphamapLayers];
                 for (int z = 0; z < d.alphamapHeight; z++) for (int x = 0; x < d.alphamapWidth; x++) for (int k = 0; k < sums.Length; k++) sums[k] += a[z, x, k];
                 float n = d.alphamapWidth * d.alphamapHeight;
+                string det = "";
+                for (int k = 0; k < d.detailPrototypes.Length; k++)
+                {
+                    var dl = d.GetDetailLayer(0, 0, d.detailWidth, d.detailHeight, k);
+                    long sum = 0; foreach (int c in dl) sum += c;
+                    var pr = d.detailPrototypes[k];
+                    det += $" [{(pr.prototype ? pr.prototype.name : "null")} n={sum} inst={pr.useInstancing} w={pr.minWidth:F2}-{pr.maxWidth:F2} h={pr.minHeight:F2}-{pr.maxHeight:F2} valid={pr.Validate()}]";
+                }
+                Debug.Log($"DETAILS {path}: res {d.detailResolution} perPatch {d.detailResolutionPerPatch}{det}");
                 Debug.Log($"TERRAIN {path}: layers {string.Join(", ", d.terrainLayers.Select((l, k) => $"{(l ? l.name : "null")} tex {(l && l.diffuseTexture ? l.diffuseTexture.name : "NONE")} w {sums[k] / n:F2}"))} alphamapTextures {d.alphamapTextureCount}");
             }
             var t = Object.FindAnyObjectByType<UnityEngine.Terrain>();
