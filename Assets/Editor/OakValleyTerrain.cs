@@ -40,6 +40,13 @@ namespace GnomesDay.Editor
             return new Vector3(-hx, 2 * e, -hz).normalized;
         }
 
+        private static float Ridged(float x, float z, int octaves)
+        {
+            float s = 0, a = .5f, norm = 0;
+            for (int o = 0; o < octaves; o++) { float r = 1 - Mathf.Abs(Mathf.PerlinNoise(x, z) * 2 - 1); s += a * r * r; norm += a; x = x * 2.1f + 5.3f; z = z * 2.1f + 1.9f; a *= .5f; }
+            return s / norm;
+        }
+
         private static float Fbm(float x, float z, int octaves)
         {
             float s = 0, a = .5f, norm = 0;
@@ -144,8 +151,9 @@ namespace GnomesDay.Editor
                     // the pass notch toward the next biome
                     float notch = SegDist(new Vector2(wx, wz), a, b);
                     k *= D.S(28, 70, notch);
-                    float crag = Fbm(wx * .012f + 3, wz * .012f + 11, 4);
-                    float peaks = 120f + crag * crag * 230f;
+                    // broad ridged massifs with sharper crests on top (no needle spikes)
+                    float big = Ridged(wx * .0032f + 3, wz * .0032f + 11, 4), detail = Ridged(wx * .011f + 7, wz * .011f + 2, 3);
+                    float peaks = 110f + big * big * 300f + detail * 45f * big;
                     h[z * N + x] += k * k * peaks;
                     // beyond the notch: flat-ish saddle toward the next biome
                     if (notch < 30 && wx > 1290) h[z * N + x] = Mathf.Lerp(h[z * N + x], 462f + (wx - 1290) * .03f, D.S(30, 10, notch));

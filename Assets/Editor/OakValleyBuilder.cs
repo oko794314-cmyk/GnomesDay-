@@ -48,6 +48,7 @@ namespace GnomesDay.Editor
             glowSpots.Clear(); pkMats = null;
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
+            OakRenderQuality();
             var f = oakField = new OakValleyField();
             f.Build();
             foreach (var l in f.log) Debug.Log("OakValley: " + l);
@@ -137,7 +138,7 @@ namespace GnomesDay.Editor
             life.wingMaterial = FxMaterial("Map_FX_Wing", "Gnomes Day/Foliage", m => { m.SetFloat("_Wind", 0); m.SetFloat("_Translucency", .6f); });
             life.moteMaterial = FxMaterial("Map_FX_Mote", "Gnomes Day/Mote", null);
             life.leafMaterial = FxMaterial("Map_FX_Leaf", "Gnomes Day/Foliage", m => { m.SetFloat("_Wind", 0); m.SetFloat("_Translucency", .5f); });
-            ValleyVolume(root);
+            OakGrade(root);
             OakBenchViews(f, root);
 
             EditorSceneManager.SaveScene(scene, OakValleyScene);
@@ -162,8 +163,8 @@ namespace GnomesDay.Editor
             const int res = 513, alpha = 512;
             var layers = new[]
             {
-                ValleyLayer("OV_Meadow", "GD_Grass", 9, new Color(.62f, .64f, .36f)),
-                ValleyLayer("OV_Forest", "GD_Moss", 7, new Color(.36f, .46f, .30f)),
+                ValleyLayer("OV_Meadow", "GD_Grass", 9, new Color(.50f, .56f, .30f)),
+                ValleyLayer("OV_Forest", "GD_Moss", 7, new Color(.30f, .38f, .24f)),
                 ValleyLayer("OV_Rock", "GD_Rock", 6, new Color(.52f, .51f, .52f)),
                 ValleyLayer("OV_Path", "GD_Dirt", 5, new Color(.64f, .53f, .40f)),
             };

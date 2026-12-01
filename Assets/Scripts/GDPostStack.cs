@@ -7,7 +7,7 @@ namespace GnomesDay
     // Global post-processing for URP: two global Volumes (day / night profiles from Resources/GDPostConfig, editable in
     // the inspector) cross-faded by TrailAtmosphere's time of day. Profiles: Bloom, ACES tonemapping, white balance,
     // colour adjustments, lift/gamma/gain, vignette and Gnomes Day sun shafts. SSAO and the sun-shaft pass are
-    // renderer features of the GD URP renderer (Assets/Art/URP); SMAA is set on the camera here.
+    // renderer features of the GD URP renderer (Assets/Art/URP); temporal AA is set on the camera here.
     public sealed class GDPostStack : MonoBehaviour
     {
         public Volume day, night;
@@ -24,8 +24,9 @@ namespace GnomesDay
             if (data)
             {
                 data.renderPostProcessing = true;
-                data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
-                data.antialiasingQuality = AntialiasingQuality.Medium;
+                // temporal AA (with STP upscaling in the URP asset): thin grass and needles stop shimmering
+                data.antialiasing = AntialiasingMode.TemporalAntiAliasing;
+                data.antialiasingQuality = AntialiasingQuality.High;
                 data.stopNaN = true;
                 data.volumeLayerMask = 1 << cfg.volumeLayer;
                 data.volumeTrigger = camera.transform;
