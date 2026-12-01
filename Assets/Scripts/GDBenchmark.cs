@@ -53,6 +53,14 @@ namespace GnomesDay
             foreach (var doc in FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None)) doc.gameObject.SetActive(false);
             foreach (var atm in FindObjectsByType<TrailAtmosphere>(FindObjectsSortMode.None)) atm.SetTitleLighting(false);
             Time.timeScale = 1f;   // the title menu pauses the game (timeScale 0)
+            // -gdnight: the same views at night (TrailAtmosphere blends to the night preset in ~2 s)
+            bool night = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-gdnight") >= 0;
+            if (night)
+            {
+                foreach (var atm in FindObjectsByType<TrailAtmosphere>(FindObjectsSortMode.None)) atm.Night = true;
+                yield return new WaitForSecondsRealtime(3.5f);
+                scene += "_night";
+            }
             yield return new WaitForSecondsRealtime(.5f);
             var cam = Camera.main;
             var rowan = FindFirstObjectByType<RowanTraversal>();

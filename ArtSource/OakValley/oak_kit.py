@@ -182,7 +182,7 @@ def spruce(name, seed, H, lod, dead=False):
                         mb.face([a, c, b], [col, mix(col, (.5, .46, .4), .6), col], 0)
                         mb.face([b, c, a], [col, col, col], 0)
                     continue
-                W = .26 * L + .22
+                W = (.26 * L + .22) * (1.45 if lod == 1 else 1)
                 segs = 5 if lod == 0 else 3
                 blade(mb, r, base + Vector((math.cos(az), 0, math.sin(az))) * r0 * (1 - t) * .7, az, L, W,
                       r.uniform(.28, .42), segs, 1, cin, cout, NEEDLE_TIP, jag=lod == 0, under=True)
@@ -207,9 +207,9 @@ def spruce(name, seed, H, lod, dead=False):
 
 
 # ---------------------------------------------------------------- rocks
-ROCK = (.42, .41, .40)
-ROCK_DK = (.24, .24, .25)
-MOSS = (.20, .32, .12)
+ROCK = (.30, .29, .28)
+ROCK_DK = (.15, .15, .16)
+MOSS = (.13, .22, .08)
 
 
 def rock(name, seed, size, kind, lod):
@@ -250,7 +250,7 @@ def rock(name, seed, size, kind, lod):
             crack = noise.noise(v.co * 2.2 + off)
             col = mix(ROCK, ROCK_DK, max(0, crack) * 1.4)
             col = jitter(col, r, .05)
-            moss = max(0, min(1, (v.normal.y - .45) * 2.4 + noise.noise(v.co * .9 + off) * .5))
+            moss = max(0, min(1, (v.normal.y - .3) * 2.2 + noise.noise(v.co * .9 + off) * .5))
             if moss > .05:
                 col = mix(col, MOSS, moss)
             cols.append(col)

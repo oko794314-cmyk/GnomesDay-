@@ -1,14 +1,14 @@
 scene SleepingOakValley  resolution 1920x1080  gpu NVIDIA GeForce GTX 1650  quality High
-view 1 GD_View_1: avg 76.9 fps (13.01 ms), 1% low 71.8 fps, frames 308  cpu 13.01 ms  gpu 12.98 ms
-view 2 GD_View_10: avg 118.0 fps (8.47 ms), 1% low 61.9 fps, frames 473  cpu 8.47 ms  gpu 8.35 ms
-view 3 GD_View_11: avg 123.9 fps (8.07 ms), 1% low 86.8 fps, frames 496  cpu 8.07 ms  gpu 8.03 ms
-view 4 GD_View_12: avg 194.5 fps (5.14 ms), 1% low 129.8 fps, frames 778  cpu 5.14 ms  gpu 5.07 ms
-view 5 GD_View_2: avg 59.2 fps (16.88 ms), 1% low 49.8 fps, frames 237  cpu 16.87 ms  gpu 16.83 ms
-view 6 GD_View_3: avg 75.9 fps (13.17 ms), 1% low 52.8 fps, frames 304  cpu 13.19 ms  gpu 13.12 ms
-view 7 GD_View_4: avg 78.8 fps (12.68 ms), 1% low 71.4 fps, frames 316  cpu 12.70 ms  gpu 12.63 ms
-view 8 GD_View_5: avg 105.4 fps (9.49 ms), 1% low 88.1 fps, frames 422  cpu 9.48 ms  gpu 9.43 ms
-view 9 GD_View_6: avg 84.0 fps (11.90 ms), 1% low 69.6 fps, frames 337  cpu 11.90 ms  gpu 11.80 ms
-view 10 GD_View_7: avg 94.4 fps (10.60 ms), 1% low 44.5 fps, frames 378  cpu 10.53 ms  gpu 10.47 ms
-view 11 GD_View_8: avg 114.1 fps (8.77 ms), 1% low 84.7 fps, frames 457  cpu 8.76 ms  gpu 8.72 ms
-view 12 GD_View_9: avg 83.4 fps (11.99 ms), 1% low 48.1 fps, frames 334  cpu 12.00 ms  gpu 11.77 ms
-ALL: avg 100.7 fps (9.93 ms), 1% low 53.5 fps, frames 4840
+view 1 GD_View_1: avg 74.7 fps (13.38 ms), 1% low 29.7 fps, frames 300  cpu 13.37 ms  gpu 13.34 ms
+view 2 GD_View_10: avg 109.1 fps (9.16 ms), 1% low 91.8 fps, frames 437  cpu 9.17 ms  gpu 9.12 ms
+view 3 GD_View_11: avg 120.8 fps (8.28 ms), 1% low 84.9 fps, frames 484  cpu 8.28 ms  gpu 7.49 ms
+view 4 GD_View_12: avg 192.0 fps (5.21 ms), 1% low 154.7 fps, frames 769  cpu 5.21 ms  gpu 5.18 ms
+view 5 GD_View_2: avg 62.1 fps (16.11 ms), 1% low 55.5 fps, frames 249  cpu 16.11 ms  gpu 16.07 ms
+view 6 GD_View_3: avg 78.4 fps (12.75 ms), 1% low 60.3 fps, frames 314  cpu 12.76 ms  gpu 12.72 ms
+view 7 GD_View_4: avg 84.2 fps (11.87 ms), 1% low 74.4 fps, frames 338  cpu 11.87 ms  gpu 11.84 ms
+view 8 GD_View_5: avg 105.7 fps (9.46 ms), 1% low 90.4 fps, frames 423  cpu 9.45 ms  gpu 9.42 ms
+view 9 GD_View_6: avg 88.1 fps (11.35 ms), 1% low 77.4 fps, frames 353  cpu 11.35 ms  gpu 11.32 ms
+view 10 GD_View_7: avg 94.2 fps (10.62 ms), 1% low 81.2 fps, frames 377  cpu 10.62 ms  gpu 10.59 ms
+view 11 GD_View_8: avg 113.1 fps (8.84 ms), 1% low 92.0 fps, frames 453  cpu 8.87 ms  gpu 8.78 ms
+view 12 GD_View_9: avg 89.7 fps (11.15 ms), 1% low 72.9 fps, frames 359  cpu 11.16 ms  gpu 11.13 ms
+ALL: avg 101.0 fps (9.90 ms), 1% low 53.4 fps, frames 4856

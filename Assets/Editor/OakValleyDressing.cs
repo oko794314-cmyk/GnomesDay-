@@ -74,7 +74,7 @@ namespace GnomesDay.Editor
             {
                 m.SetFloat("_Wind", .00035f); m.SetFloat("_WindSpeed", .9f); m.SetFloat("_Translucency", .22f); m.SetFloat("_Glossiness", .1f); m.SetFloat("_Grain", 6);
             });
-            var rock = OvMat("OV_U_Rock", "Gnomes Day/Clay", new Color(.66f, .65f, .66f), m => { m.SetFloat("_Glossiness", .06f); m.SetFloat("_Grain", 9); });
+            var rock = OvMat("OV_U_Rock", "Gnomes Day/Clay", new Color(.72f, .68f, .64f), m => { m.SetFloat("_Glossiness", .06f); m.SetFloat("_Grain", 9); });
             var moss = OvMat("OV_U_Moss", "Gnomes Day/Clay", new Color(.62f, .72f, .58f), m => { m.SetFloat("_Glossiness", .04f); m.SetFloat("_Grain", 22); });
             var byName = new Dictionary<string, Material> { ["OV_Bark"] = bark, ["OV_Needles"] = needles, ["OV_Rock"] = rock, ["OV_Moss"] = moss };
 
@@ -332,10 +332,10 @@ namespace GnomesDay.Editor
                     // sheet height: a little above the lowest ground around
                     float lowest = h;
                     for (int k = 0; k < 8; k++) { float a = k * Mathf.PI / 4; lowest = Mathf.Min(lowest, f.At(px + Mathf.Cos(a) * 40, pz + Mathf.Sin(a) * 40)); }
-                    float y = lowest + 4.5f + (float)rnd.NextDouble() * 3;
+                    float y = lowest + .9f + (float)rnd.NextDouble() * .8f;   // below the gnome's eyes: never a ceiling
                     for (int layer = 0; layer < 2; layer++)
                     {
-                        float yy = y + layer * 3.5f, half = 52 + layer * 10;
+                        float yy = y + layer * 1.6f, half = 52 + layer * 10;
                         int i0 = b.Add(new Vector3(px - half, yy, pz - half), Color.white);
                         b.Add(new Vector3(px + half, yy, pz - half), Color.white);
                         b.Add(new Vector3(px + half, yy, pz + half), Color.white);

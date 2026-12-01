@@ -10,3 +10,6 @@ New-Item -ItemType Directory -Force $out | Out-Null
 $p = Start-Process -FilePath "$proj\Builds\OakBench\GnomesDay.exe" -ArgumentList "-screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -gdbench SleepingOakValley -gdout `"$out`"" -PassThru
 if (-not $p.WaitForExit(600000)) { $p.Kill(); "bench TIMEOUT" }
 Get-Content "$out\SleepingOakValley_bench.txt" -ErrorAction SilentlyContinue
+$p = Start-Process -FilePath "$proj\Builds\OakBench\GnomesDay.exe" -ArgumentList "-screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -gdbench SleepingOakValley -gdnight -gdout `"$out`"" -PassThru
+if (-not $p.WaitForExit(600000)) { $p.Kill(); "night bench TIMEOUT" }
+Get-Content "$out\SleepingOakValley_night_bench.txt" -ErrorAction SilentlyContinue | Select-Object -Last 1

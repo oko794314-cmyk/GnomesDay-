@@ -108,14 +108,21 @@ namespace GnomesDay.Editor
             atmosphere.key = sun; atmosphere.bounce = bounce; atmosphere.view = camera;
             atmosphere.fogScale = .07f;
             atmosphere.trailLanterns = Array.Empty<Light>();
-            atmosphere.glowMaterials = new[] { ovGlow };
+            var forestMats = root.GetComponentInChildren<OakForest>().protos.SelectMany(p => p.materials).Where(m => m).Distinct();
+            atmosphere.glowMaterials = new[] { ovGlow }.Concat(forestMats.Where(m => { var n = m.name.ToLowerInvariant(); return IsGlow(n) || n.Contains("crystal"); })).Distinct().ToArray();
             LoadTimeOfDay("MushroomValley", atmosphere);
             atmosphere.usePresets = true;
             atmosphere.dayPreset.horizon = new Color(.50f, .70f, .93f);
             atmosphere.dayPreset.zenith = new Color(.16f, .38f, .82f);
             atmosphere.dayPreset.mistColor = new Color(.55f, .68f, .86f);
-            atmosphere.dayPreset.mist = .0009f;
-            atmosphere.nightPreset.mist = Mathf.Min(atmosphere.nightPreset.mist, .004f);
+            atmosphere.dayPreset.mist = .0016f;
+            // night: Dark Fantasy without horror — violet sky, cold moonlight, glowing caps and crystals carry the light
+            atmosphere.nightPreset.horizon = new Color(.20f, .13f, .34f);
+            atmosphere.nightPreset.zenith = new Color(.05f, .03f, .13f);
+            atmosphere.nightPreset.mistColor = new Color(.20f, .15f, .34f);
+            atmosphere.nightPreset.mist = .0045f;
+            atmosphere.nightPreset.sun = new Color(.62f, .60f, 1f);
+            atmosphere.nightPreset.glow = Mathf.Max(atmosphere.nightPreset.glow, 1.8f);
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
             RenderSettings.fog = true; RenderSettings.fogColor = camera.backgroundColor;
             var life = new GameObject("Ambient life").AddComponent<AmbientLife>();
