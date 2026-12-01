@@ -82,7 +82,7 @@ namespace GnomesDay.World
             if (reached) { Next(); return; }
             if (dist < bestDist - .25f) { bestDist = dist; lastProgressAt = Time.time; }
             if (capsule.isGrounded && jumpCooldown <= 0 && !rowan.IsClimbing &&
-                ((kind == 1 && dist < 2.8f && dist > .6f) || (Time.time - lastProgressAt > 1.2f && dy > .25f)))
+                ((kind == 1 && dist < 2.8f && dist > .6f) || Time.time - lastProgressAt > 1.2f))
             {
                 wantJump = true; jumpCooldown = .8f;
             }
