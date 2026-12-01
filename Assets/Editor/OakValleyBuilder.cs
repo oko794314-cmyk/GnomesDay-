@@ -76,6 +76,7 @@ namespace GnomesDay.Editor
             MagicGlades(f, grey);
             Viewpoints(f, grey);
             Settlements(f, grey);
+            RouteLanterns(f, grey);
             BearGate(f, grey);
             NotchBridge(f, grey);
             var oak = OakIsland(grey);

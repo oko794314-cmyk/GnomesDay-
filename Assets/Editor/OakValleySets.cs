@@ -220,6 +220,40 @@ namespace GnomesDay.Editor
             }
         }
 
+        // warm way-lights along every route (style guide: warm route, cool depth; colour with a job)
+        private static void RouteLanterns(OakValleyField f, Transform root)
+        {
+            var parent = new GameObject("Route lanterns").transform; parent.SetParent(root, false);
+            int n = 0;
+            foreach (var r in D.Routes)
+            {
+                var pts = D.RoutePoints(r);
+                float walked = 0, next = 60f;
+                for (int s = 0; s < pts.Length - 1; s++)
+                {
+                    Vector3 a = pts[s], b = pts[s + 1];
+                    if (r.nodes[s + 1].kind is D.Kind.Cave or D.Kind.Climb or D.Kind.Bridge) { walked += Vector3.Distance(a, b); next = walked + 40f; continue; }
+                    Vector3 dir = new Vector3(b.x - a.x, 0, b.z - a.z); float len = dir.magnitude; dir /= Mathf.Max(.01f, len);
+                    Vector3 side = Vector3.Cross(Vector3.up, dir);
+                    while (next < walked + len)
+                    {
+                        Vector3 p = Vector3.Lerp(a, b, (next - walked) / len) - side * (r.width * .5f + 1.1f);
+                        next += 130f;
+                        if (D.Events.Any(e => (e.x - p.x) * (e.x - p.x) + (e.z - p.z) * (e.z - p.z) < 64)) continue;
+                        p.y = f.At(p.x, p.z);
+                        var post = PK("PK_LanternPost", parent, p, Quaternion.LookRotation(side).eulerAngles.y);
+                        if (!post) continue;
+                        var l = PointLight(post.transform, post.transform.position + Vector3.up * 2.3f + post.transform.right * .5f, new Color(1, .72f, .38f), 9, 1.3f);
+                        var k = post.AddComponent<OakFlicker>(); k.lightSource = l; k.baseIntensity = 1.3f; k.flicker = .12f; k.speed = 3;
+                        glowSpots.Add((l.transform.position, new Color(1, .72f, .38f), .8f));
+                        n++;
+                    }
+                    walked += len;
+                }
+            }
+            Debug.Log($"Oak valley route lanterns: {n}");
+        }
+
         private static void GlowSpotsComponent(Transform root)
         {
             var gl = new GameObject("Glow lights (pooled)").AddComponent<GlowLights>();

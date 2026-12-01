@@ -190,7 +190,9 @@ namespace GnomesDay.Editor
                     float zoneD = zone switch { 2 => 1f, 5 => .85f, 7 => .55f, 1 => .55f, 3 => .65f, 4 => .14f, 6 => .3f, 8 => .25f, _ => .4f };
                     float forestNoise = Mathf.Clamp01((Fbm(x * .009f + 90, z * .009f + 50, 3) - .36f) * 3.2f);
                     float groves = zone == 4 ? Mathf.Clamp01((Fbm(x * .02f + 7, z * .02f + 1, 2) - .58f) * 6f) * .8f : 0;
-                    float dens = Mathf.Max(zoneD * forestNoise, groves);
+                    // clumps and clearings (style guide: groups, not an even scatter)
+                    float clump = D.S(.36f, .62f, Fbm(x * .022f + 31, z * .022f + 17, 3));
+                    float dens = Mathf.Max(zoneD * forestNoise * Mathf.Lerp(.25f, 1.25f, clump), groves);
                     dens *= D.S(530, 440, h) * D.S(40, 28, slope);
                     if (route < 4.2f) dens = 0;
                     else if (route < 14f) dens = Mathf.Min(1.15f, dens * 1.35f + .1f);
@@ -347,6 +349,8 @@ namespace GnomesDay.Editor
                     // the mist lies low: forest, river, lake hollows, and the foot of the escarpment
                     bool low = zone is 2 or 3 || f.riverDist[OakValleyField.Idx(px, pz)] < 60 || Vector2.Distance(new Vector2(px, pz), D.Lake) < 90;
                     if (!low || h > 330) continue;
+                    // the mist lies in hollows and over water, never on the path itself
+                    if (f.routeDist[OakValleyField.Idx(px, pz)] < 30f) continue;
                     // sheet height: a little above the lowest ground around
                     float lowest = h;
                     for (int k = 0; k < 8; k++) { float a = k * Mathf.PI / 4; lowest = Mathf.Min(lowest, f.At(px + Mathf.Cos(a) * 40, pz + Mathf.Sin(a) * 40)); }
