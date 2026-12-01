@@ -76,6 +76,8 @@ namespace GnomesDay.Editor
             });
             var rock = OvMat("OV_U_Rock", "Gnomes Day/Clay", new Color(.72f, .68f, .64f), m => { m.SetFloat("_Glossiness", .06f); m.SetFloat("_Grain", 9); });
             var moss = OvMat("OV_U_Moss", "Gnomes Day/Clay", new Color(.62f, .72f, .58f), m => { m.SetFloat("_Glossiness", .04f); m.SetFloat("_Grain", 22); });
+            SurfaceLibrary.Apply(bark, "bark"); SurfaceLibrary.Apply(rock, "mossrock"); SurfaceLibrary.Apply(moss, "mossrock");
+            rock.SetFloat("_TopAmount", .4f); moss.SetFloat("_TopAmount", .75f);
             var byName = new Dictionary<string, Material> { ["OV_Bark"] = bark, ["OV_Needles"] = needles, ["OV_Rock"] = rock, ["OV_Moss"] = moss };
 
             // ---------------------------------------------------------------- prototypes
@@ -102,6 +104,16 @@ namespace GnomesDay.Editor
             int glowCap = KitP("MV_SM_GlowShroom_001", 140, false);
             int[] crystals = new[] { KitP("FB_SM_Crystals_0", 120, false), KitP("FB_SM_Crystals_1", 120, false), KitP("FB_SM_Crystals_2", 120, false) }.Where(i => i >= 0).ToArray();
             int fallen = KitP("MV_SM_FallenTree", 160, true);
+            // model-pack understory (surfaced materials), instanced
+            int PkP(string n, float end, bool shadows)
+            {
+                var (mesh, mats) = PkMesh(n);
+                if (!mesh) return -1;
+                return P(new OakForest.Proto { name = n, lods = new[] { mesh }, lodEnd = new[] { end }, materials = mats, shadows = shadows, shadowLodMax = 0 });
+            }
+            int[] bushes = new[] { PkP("PK_Bush_0", 90, false), PkP("PK_Bush_1", 90, false) }.Where(i => i >= 0).ToArray();
+            int pkFern = PkP("PK_Fern", 60, false), stump = PkP("PK_Stump", 120, true), mossClump = PkP("PK_MossClump", 70, false), bigRoot = PkP("PK_BigRoot", 160, true);
+            if (pkFern >= 0) ferns = ferns.Append(pkFern).Append(pkFern).ToArray();
             int[] parasols = new[] { KitP("MV_SM_Parasol_violet_001", 700, true), KitP("MV_SM_Parasol_coral_001", 700, true), KitP("MV_SM_Bell_teal_001", 500, true) }.Where(i => i >= 0).ToArray();
             float H(int p) => Mathf.Max(.05f, protos[p].lods[0] ? protos[p].lods[0].bounds.size.y : 1);
 
@@ -155,7 +167,7 @@ namespace GnomesDay.Editor
             }
             // event spots and sites stay clear
             var clear = D.Events.Select(e => new Vector3(e.x, 9f, e.z)).Concat(D.Sites.Select(s => new Vector3(s.c.x, s.inner + 4f, s.c.y)))
-                .Concat(new[] { new Vector3(D.Lake.x, D.LakeR + 3, D.Lake.y), new Vector3(D.Notch.x, 14, D.Notch.y), new Vector3(D.CaveHall.x, 0, D.CaveHall.y) }).ToList();
+                .Concat(buildingClear).Concat(Glades.Select(g => new Vector3(g.c.x, g.r * .8f, g.c.y))).Concat(new[] { new Vector3(D.Lake.x, D.LakeR + 3, D.Lake.y), new Vector3(D.Notch.x, 14, D.Notch.y), new Vector3(D.CaveHall.x, 0, D.CaveHall.y) }).ToList();
             bool Clear(float x, float z) { foreach (var c in clear) if ((c.x - x) * (c.x - x) + (c.z - z) * (c.z - z) < c.y * c.y) return false; return true; }
             int trees = 0, rocks = 0, under = 0;
             const float step = 3f;
@@ -212,7 +224,7 @@ namespace GnomesDay.Editor
                         continue;
                     }
                     // ---- rocks: steep ground, river banks, rims, scattered in forests and meadows
-                    float rockP = slope > 30 ? .05f : river < 16 ? .06f : h > 470 ? .04f : dens > .4f ? .012f : .006f;
+                    float rockP = slope > 48 ? 0f : slope > 30 ? .03f : river < 16 ? .06f : h > 470 ? .012f : dens > .4f ? .012f : .006f;
                     if (pick < dens * .5f + rockP)
                     {
                         int p = slope > 34 || h > 470 ? crags[rnd.Next(crags.Length)] : river < 16 && R() < .5f ? slabs[rnd.Next(slabs.Length)] : boulders[rnd.Next(boulders.Length)];
@@ -221,16 +233,22 @@ namespace GnomesDay.Editor
                         if (route < 3.5f + rad || !Free(x, z, rad)) continue;
                         Reserve(x, z, rad);
                         float ry = R() * 360f;
-                        var at = new Vector3(x, h - .15f * s, z);
+                        // sink by the slope so the downhill side never floats
+                        float sink = protos[p].lods[0].bounds.size.y * s * (.12f + .45f * Mathf.Clamp01(slope / 45f));
+                        var at = new Vector3(x, h - sink, z);
                         Add(p, at, s, ry);
                         if (s * protos[p].lods[0].bounds.size.y > .6f) RockCollider(p, at, s, ry);
                         rocks++;
                         continue;
                     }
                     // ---- forest floor magic: mushrooms, glow caps (more in the dark forest and the massif), fallen logs
-                    if (dens > .4f && route > 3.5f)
+                    if (dens > .25f && route > 3.5f)
                     {
                         float q = R();
+                        if (q > .9f && bushes.Length > 0) { int p = bushes[rnd.Next(bushes.Length)]; Add(p, new Vector3(x, h - .1f, z), .8f + R() * .9f, R() * 360f); under++; continue; }
+                        if (q > .86f && mossClump >= 0) { Add(mossClump, new Vector3(x, h - .05f, z), .8f + R() * 1.2f, R() * 360f); under++; continue; }
+                        if (q > .845f && stump >= 0 && Free(x, z, 1.2f)) { float ss = .8f + R() * .7f; Add(stump, new Vector3(x, h - .1f, z), ss, R() * 360f); Trunk(new Vector3(x, h - .1f, z), .55f * ss, .7f * ss); Reserve(x, z, 1.2f); under++; continue; }
+                        if (q > .84f && bigRoot >= 0 && Free(x, z, 3f) && slope < 25) { Add(bigRoot, new Vector3(x, h - .3f, z), 1f + R() * .6f, R() * 360f); Reserve(x, z, 3f); under++; continue; }
                         if (q < .035f && shrooms.Length > 0) { int p = shrooms[rnd.Next(shrooms.Length)]; Add(p, new Vector3(x, h - .05f, z), Mathf.Lerp(.9f, 2.2f, R()) / H(p), R() * 360f); under++; }
                         else if (q < .06f && glowCap >= 0) { Add(glowCap, new Vector3(x, h - .05f, z), Mathf.Lerp(.8f, 1.8f, R()) / H(glowCap), R() * 360f); under++; }
                         else if (q < .066f && fallen >= 0 && Free(x, z, 3f) && slope < 18)

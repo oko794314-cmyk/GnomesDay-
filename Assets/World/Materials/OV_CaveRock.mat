@@ -8,13 +8,13 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: OV_CaveRock
-  m_Shader: {fileID: 4800000, guid: d727ba522941a8249afb4a4386034d3f, type: 3}
+  m_Shader: {fileID: 4800000, guid: 5bbff636af2bd85449cf8682cf89005f, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
   m_InvalidKeywords: []
   m_LightmapFlags: 4
-  m_EnableInstancingVariants: 0
+  m_EnableInstancingVariants: 1
   m_DoubleSidedGI: 0
   m_CustomRenderQueue: -1
   stringTagMap: {}
@@ -22,16 +22,46 @@ Material:
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs: []
+    m_TexEnvs:
+    - _BumpMap:
+        m_Texture: {fileID: 2800000, guid: 34ee914733ed2a64493a4bbe398087b3, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MainTex:
+        m_Texture: {fileID: 2800000, guid: 07d4f090cc6392547b5ebedd43e4a6c9, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _TopBump:
+        m_Texture: {fileID: 2800000, guid: 971f4da880dc97e4b97563c01fdb5283, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _TopTex:
+        m_Texture: {fileID: 2800000, guid: 01cebea8fda2f1f4cbcfde2109d453a0, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Glossiness: 0.05
+    - _BumpScale: 0.8
+    - _CapBlend: 0.3
+    - _CapStart: 100000
+    - _DetailContrast: 0.85
+    - _Glossiness: 0.1
     - _Grain: 24
+    - _GroundMode: 0
+    - _Metallic: 0
+    - _PaintAmount: 1
+    - _Scale: 0.22
+    - _TopAmount: 0.45
+    - _TopScale: 0.55
+    - _TopSharp: 6
     - _TrailMix: 0
+    - _Wind: 0
     m_Colors:
+    - _CapTint: {r: 1, g: 1, b: 1, a: 1}
     - _Color: {r: 1, g: 1, b: 1, a: 1}
     - _Glow: {r: 0, g: 0, b: 0, a: 1}
     - _PackClip: {r: 0, g: 0, b: 0, a: 1}
+    - _TopColor: {r: 0.42, g: 0.62, b: 0.18, a: 1}
     - _TrailTint: {r: 0.5, g: 0.3, b: 0.15, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

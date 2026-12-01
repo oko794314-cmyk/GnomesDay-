@@ -45,6 +45,7 @@ namespace GnomesDay.Editor
             geometryPath = Art + "/OakValleyGeometry.asset";
             AssetDatabase.DeleteAsset(geometryPath);
             existingMeshes = new Dictionary<string, Mesh>();
+            glowSpots.Clear(); pkMats = null;
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             var f = oakField = new OakValleyField();
@@ -58,6 +59,8 @@ namespace GnomesDay.Editor
             ovLeaves = WorldMat("WG_Leaves", .12f, 26, Color.black);
             ovGlow = WorldMat("OV_Glow", .25f, 20, new Color(.30f, .22f, .06f));
             ovRock = WorldMat("OV_CaveRock", .05f, 24, Color.black);
+            // storybook-realism textures instead of flat clay: stone (+ moss on top), wood
+            SurfaceLibrary.Apply(ovGrey, "stone"); SurfaceLibrary.Apply(ovRock, "mossrock"); SurfaceLibrary.Apply(ovWood, "wood");
 
             var root = new GameObject("Sleeping Oak Valley").transform;
             var terrains = BakeOakTerrain(f, root);
@@ -68,12 +71,17 @@ namespace GnomesDay.Editor
             RoutePosts(f, grey);
             int events = EventMarkers(f, grey);
             Ruins(f, grey);
+            RuinsDressing(f, grey);
+            MagicGlades(f, grey);
+            Viewpoints(f, grey);
+            Settlements(f, grey);
             BearGate(f, grey);
             NotchBridge(f, grey);
             var oak = OakIsland(grey);
             var acorn = OakAcornAndGoal(f, root, oak);
             OakBorder(root);
             DressOakValley(f, root);
+            GlowSpotsComponent(root);
 
             // ---------------------------------------------------------------- player, camera, light, atmosphere
             Vector3 spawn = new(D.Camp.x - 3, f.At(D.Camp.x - 3, D.Camp.z - 4) + .1f, D.Camp.z - 4);
@@ -377,6 +385,7 @@ namespace GnomesDay.Editor
         private static int EventMarkers(OakValleyField f, Transform root)
         {
             var parent = new GameObject("Events (greybox)").transform; parent.SetParent(root, false);
+            var markerRoot = new GameObject("Design markers (F3)").transform; markerRoot.SetParent(parent, false);
             var solid = new WMesh.Builder();      // stand-ins you collide with (logs, stones, boulders, tower)
             var soft = new WMesh.Builder();       // visual only (zones, thorns, roots)
             var rnd = new System.Random(7);
@@ -394,9 +403,9 @@ namespace GnomesDay.Editor
                 var go = new GameObject($"Event: {D.Ua(kind)} ({routes})").transform;
                 go.SetParent(parent, false); go.position = c;
                 // the totem: a grey stone with a coloured band, and the label
-                WMesh.Box(solid, Matrix4x4.TRS(totem + Vector3.up * .45f, Quaternion.LookRotation(dir), Vector3.one), new Vector3(.6f, .9f, .6f), new Color(.55f, .55f, .56f));
+                WMesh.Box(soft, Matrix4x4.TRS(totem + Vector3.up * .45f, Quaternion.LookRotation(dir), Vector3.one), new Vector3(.6f, .9f, .6f), new Color(.55f, .55f, .56f));
                 WMesh.Box(soft, Matrix4x4.TRS(totem + Vector3.up * .95f, Quaternion.LookRotation(dir), Vector3.one), new Vector3(.66f, .14f, .66f), col);
-                Label(go, totem + Vector3.up * 1.4f, D.Ua(kind) + (routes is "" ? "\n(поза маршрутом)" : ""), col);
+                Label(markerRoot, totem + Vector3.up * 1.4f, D.Ua(kind) + (routes is "" ? "\n(поза маршрутом)" : ""), col);
                 switch (kind)
                 {
                     case D.Obstacle.FallenTree:
@@ -406,6 +415,9 @@ namespace GnomesDay.Editor
                         break;
                     }
                     case D.Obstacle.WildRiver:
+                        FordStones(f, go, c, dir, side, width);
+                        break;
+                    case (D.Obstacle)(-1):
                         for (int i = -4; i <= 4; i++)
                         {
                             Vector3 p = c + dir * (i * 1.8f) + side * (width * .5f + 1.2f + (R() - .5f) * .6f);
@@ -500,7 +512,7 @@ namespace GnomesDay.Editor
                         break;
                     }
                     case D.Obstacle.Rest:
-                        RestCamp(go, G(c + side * (width * .5f + 4.5f)));
+                        OakCamp(f, go, G(c + side * (width * .5f + 5.5f)), dir, count);
                         break;
                     case D.Obstacle.Viewpoint:
                     {
@@ -517,7 +529,8 @@ namespace GnomesDay.Editor
             }
             var solidGo = WMesh.Object("Event stand-ins (solid)", OvMesh(solid, "Oak_EventSolid"), ovGrey, parent, true);
             solidGo.layer = WorldMap.GroundLayer;
-            WMesh.Object("Event zones (visual)", OvMesh(soft, "Oak_EventSoft"), ovMark, parent, false);
+            var zones = WMesh.Object("Event zones (visual)", OvMesh(soft, "Oak_EventSoft"), ovMark, markerRoot, false);
+            parent.gameObject.AddComponent<OakDesignMarkers>().markers = new[] { markerRoot.gameObject };
             return count;
         }
 
@@ -586,7 +599,7 @@ namespace GnomesDay.Editor
             Vector3 c = new(D.RuinsPlaza.x, f.At(D.RuinsPlaza.x, D.RuinsPlaza.z), D.RuinsPlaza.z);
             Color stone = new(.56f, .56f, .53f), moss = new(.42f, .50f, .36f);
             // a broken ring of columns and three arches around the plaza
-            for (int i = 0; i < 12; i++)
+            for (int i = 0; i < 12 && false; i++)   // the greybox column ring is replaced by the model-pack arches
             {
                 float a = i * Mathf.PI * 2 / 12;
                 Vector3 p = c + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * (D.RuinsR - 3);
@@ -716,6 +729,9 @@ namespace GnomesDay.Editor
             ("10_saddle_to_gate", new(950, 1320), 1.6f, new(1272, 1340), 30),
             ("11_gate_and_oak", new(1180, 1300), 1.6f, new(1345, 1440), 110),
             ("12_overview_from_camp_air", new(150, 120), 120f, new(900, 1000), 200),
+            ("13_shepherds_windmill", new(955, 470), 1.6f, new(1005, 545), 4),
+            ("14_lake_glade", new(470, 545), 1.6f, new(418, 505), 1),
+            ("15_start_houses", new(235, 185), 1.6f, new(205, 235), 3),
         };
 
         private static void OakBenchViews(OakValleyField f, Transform root)

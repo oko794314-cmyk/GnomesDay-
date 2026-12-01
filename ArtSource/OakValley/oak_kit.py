@@ -160,7 +160,8 @@ def spruce(name, seed, H, lod, dead=False):
             under = mb.add(axis(ya / H) + Vector((0, rad * .1, 0)))
             for s in range(n):
                 a, b = ring[s], ring[(s + 1) % n]
-                mb.face([a, tip, b], [cout, mix(cout, NEEDLE_TIP, .3), cout], 1)
+                far = mix(cin, cout, .45)
+                mb.face([a, tip, b], [far, mix(far, cout, .4), far], 1)
                 mb.face([b, under, a], [cin, cin, cin], 1)
     else:
         y = y0
@@ -215,7 +216,7 @@ MOSS = (.13, .22, .08)
 def rock(name, seed, size, kind, lod):
     r = random.Random(seed)
     bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=4 if lod == 0 else 2, radius=1.0)
+    bmesh.ops.create_icosphere(bm, subdivisions=4 if lod == 0 else 3, radius=1.0)
     sx, sy, sz = {"boulder": (1, .72, .9), "slab": (1.4, .38, 1.1), "crag": (.7, 1.8, .65)}[kind]
     off = Vector((r.random() * 50, r.random() * 50, r.random() * 50))
     for v in bm.verts:
