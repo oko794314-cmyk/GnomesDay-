@@ -1,0 +1,11 @@
+scene MushroomValleyTerrain  resolution 1920x1080  gpu NVIDIA GeForce GTX 1650  quality High
+view 1 GD_View_1: avg 112.0 fps (8.93 ms), 1% low 90.7 fps, frames 449  (no FrameTiming data)
+view 2 GD_View_2: avg 123.1 fps (8.12 ms), 1% low 98.1 fps, frames 493  (no FrameTiming data)
+view 3 GD_View_3: avg 177.7 fps (5.63 ms), 1% low 128.5 fps, frames 711  (no FrameTiming data)
+view 4 GD_View_4: avg 130.3 fps (7.68 ms), 1% low 100.3 fps, frames 522  (no FrameTiming data)
+view 5 GD_View_5: avg 119.9 fps (8.34 ms), 1% low 102.3 fps, frames 480  (no FrameTiming data)
+view 6 GD_View_6: avg 122.3 fps (8.18 ms), 1% low 96.6 fps, frames 490  (no FrameTiming data)
+view 7 GD_View_7: avg 218.5 fps (4.58 ms), 1% low 143.0 fps, frames 875  (no FrameTiming data)
+view 8 GD_View_8: avg 125.2 fps (7.98 ms), 1% low 96.6 fps, frames 501  (no FrameTiming data)
+view 9 GD_View_9: avg 105.6 fps (9.47 ms), 1% low 92.1 fps, frames 423  (no FrameTiming data)
+ALL: avg 137.2 fps (7.29 ms), 1% low 96.1 fps, frames 4944

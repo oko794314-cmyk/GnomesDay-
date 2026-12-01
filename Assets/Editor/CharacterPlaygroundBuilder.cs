@@ -106,8 +106,8 @@ namespace GnomesDay.Editor
 
         private static Material MakeMaterial(string name, Color color, float smoothness)
         {
-            var material = new Material(Shader.Find("Standard")) { name = name, color = color };
-            material.SetFloat("_Glossiness", smoothness);
+            var material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = name, color = color };
+            material.SetFloat("_Smoothness", smoothness);
             return material;
         }
     }

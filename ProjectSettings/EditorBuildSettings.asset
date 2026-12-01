@@ -23,5 +23,11 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/SkyIsle.unity
     guid: 5268e1da27a65b345968b2c883f306f8
+  - enabled: 1
+    path: Assets/Scenes/MushroomValleyTerrain.unity
+    guid: 9962d2a7ea6e0414d93255c1f757b1a2
+  - enabled: 1
+    path: Assets/Scenes/SleepingOakValley.unity
+    guid: fe59276b80238394ebdc061888a9a788
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0

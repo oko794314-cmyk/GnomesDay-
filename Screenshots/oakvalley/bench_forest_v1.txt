@@ -1,0 +1,14 @@
+scene SleepingOakValley  resolution 1920x1080  gpu NVIDIA GeForce GTX 1650  quality High
+view 1 GD_View_1: avg 76.9 fps (13.01 ms), 1% low 71.8 fps, frames 308  cpu 13.01 ms  gpu 12.98 ms
+view 2 GD_View_10: avg 118.0 fps (8.47 ms), 1% low 61.9 fps, frames 473  cpu 8.47 ms  gpu 8.35 ms
+view 3 GD_View_11: avg 123.9 fps (8.07 ms), 1% low 86.8 fps, frames 496  cpu 8.07 ms  gpu 8.03 ms
+view 4 GD_View_12: avg 194.5 fps (5.14 ms), 1% low 129.8 fps, frames 778  cpu 5.14 ms  gpu 5.07 ms
+view 5 GD_View_2: avg 59.2 fps (16.88 ms), 1% low 49.8 fps, frames 237  cpu 16.87 ms  gpu 16.83 ms
+view 6 GD_View_3: avg 75.9 fps (13.17 ms), 1% low 52.8 fps, frames 304  cpu 13.19 ms  gpu 13.12 ms
+view 7 GD_View_4: avg 78.8 fps (12.68 ms), 1% low 71.4 fps, frames 316  cpu 12.70 ms  gpu 12.63 ms
+view 8 GD_View_5: avg 105.4 fps (9.49 ms), 1% low 88.1 fps, frames 422  cpu 9.48 ms  gpu 9.43 ms
+view 9 GD_View_6: avg 84.0 fps (11.90 ms), 1% low 69.6 fps, frames 337  cpu 11.90 ms  gpu 11.80 ms
+view 10 GD_View_7: avg 94.4 fps (10.60 ms), 1% low 44.5 fps, frames 378  cpu 10.53 ms  gpu 10.47 ms
+view 11 GD_View_8: avg 114.1 fps (8.77 ms), 1% low 84.7 fps, frames 457  cpu 8.76 ms  gpu 8.72 ms
+view 12 GD_View_9: avg 83.4 fps (11.99 ms), 1% low 48.1 fps, frames 334  cpu 12.00 ms  gpu 11.77 ms
+ALL: avg 100.7 fps (9.93 ms), 1% low 53.5 fps, frames 4840

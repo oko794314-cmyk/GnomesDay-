@@ -1,0 +1,11 @@
+role host
+listening True
+connected True
+gnomes 2
+seed 2026334
+fps 16,2
+resolution 1280x720
+runInBackground True
+status Хост · гномів: 2/4
+held Chanterelle / collectible
+slot0 Amanita / physical forage

@@ -39,7 +39,8 @@ namespace GnomesDay
                 RenderSettings.skybox = sky;
                 view.clearFlags = CameraClearFlags.Skybox;
             }
-            if (!view.GetComponent<TrailFinish>()) view.gameObject.AddComponent<TrailFinish>();
+            // Global Volume (Post Processing v2) when configured, else the built-in TrailFinish grade
+            if (!GDPostStack.Attach(view) && !view.GetComponent<TrailFinish>()) view.gameObject.AddComponent<TrailFinish>();
             glowBase = new Color[glowMaterials.Length];
             for (int i = 0; i < glowMaterials.Length; i++)
                 if (glowMaterials[i] && glowMaterials[i].HasProperty("_Glow"))
@@ -67,6 +68,15 @@ namespace GnomesDay
             if (next == blend) return;
             blend = next;
             Apply();
+        }
+
+        // Re-apply after the presets were changed from code (biome atmosphere).
+        public void Refresh() => Apply();
+
+        // Editor/bake time: put the scene lights and ambience in the given time of day without play mode.
+        public void ApplyEditor(float t)
+        {
+            if (usePresets) ApplyPresets(t);
         }
 
         public void SetTitleLighting(bool active)
@@ -105,9 +115,10 @@ namespace GnomesDay
             Color zenith = Lin(Color.Lerp(a.zenith, b.zenith, t));
             Color mist = Lin(Color.Lerp(a.mistColor, b.mistColor, t));
             // bright, coloured ambience: sky light from the zenith, warm bounce from the horizon, green-gold bounce from the ground
-            RenderSettings.ambientSkyColor = Color.Lerp(zenith, horizon, .35f) * Mathf.Lerp(1.05f, .8f, t);
-            RenderSettings.ambientEquatorColor = Color.Lerp(horizon, key.color, .35f) * Mathf.Lerp(.9f, .6f, t);
-            RenderSettings.ambientGroundColor = Color.Lerp(new Color(.36f, .33f, .18f), mist * .5f, t) * Mathf.Lerp(.75f, .45f, t);
+            // URP: brighter bounce so the undersides of canopies and overhangs read as warm shade, not black
+            RenderSettings.ambientSkyColor = Color.Lerp(zenith, horizon, .35f) * Mathf.Lerp(1.15f, .85f, t);
+            RenderSettings.ambientEquatorColor = Color.Lerp(horizon, key.color, .35f) * Mathf.Lerp(1.1f, .65f, t);
+            RenderSettings.ambientGroundColor = Color.Lerp(new Color(.50f, .47f, .26f), mist * .55f, t) * Mathf.Lerp(1.05f, .5f, t);
             view.backgroundColor = horizon;
             // aerial perspective tinted by the sky (never grey): distant hills melt into the horizon colour
             RenderSettings.fogColor = Color.Lerp(horizon, mist, .35f) * Mathf.Lerp(1f, .7f, t);
@@ -129,7 +140,7 @@ namespace GnomesDay
         private void Apply()
         {
             float t = title ? 1 : Mathf.SmoothStep(0, 1, blend);
-            if (usePresets) { ApplyPresets(usePresets && title ? .35f : t); return; }
+            if (usePresets) { ApplyPresets(usePresets && title ? .35f : t); GDPostStack.Sync(key, usePresets && title ? .35f : t); return; }
             key.color = Color.Lerp(new Color(1, .87f, .69f), new Color(.43f, .62f, 1), t);
             key.intensity = Mathf.Lerp(1.04f, .49f, t);
             key.shadowStrength = Mathf.Lerp(.87f, .91f, t);
@@ -151,6 +162,7 @@ namespace GnomesDay
                 sky.SetVector("_SunDirection", -key.transform.forward);
             }
             foreach (Light light in trailLanterns) light.intensity = Mathf.Lerp(.03f, 2.4f, t);
+            GDPostStack.Sync(key, t);
         }
     }
 }

@@ -37,6 +37,12 @@ namespace GnomesDay
         public Transform HeadSkin { get; private set; }
         public Transform PackSkin { get; private set; }
 
+        // Build() moves Rowan's meshes off the rig onto the physics bodies (and accessory skins). Co-op needs the
+        // original layout to draw other gnomes from the plain rig: each pair is (rig transform, skin now holding
+        // the meshes that used to be its children; their local poses relative to the skin match the rig's).
+        private readonly List<(Transform target, Transform skin)> skins = new();
+        public IReadOnlyList<(Transform target, Transform skin)> Skins => skins;
+
         public void HideForOwnerCamera()
         {
             foreach (Renderer renderer in HeadSkin.GetComponentsInChildren<Renderer>())
@@ -112,16 +118,18 @@ namespace GnomesDay
                 else if (parts.Count == 0 && child == GetComponent<RowanTraversal>().pack)
                     PackSkin = TransferAccessory(child, visual);
             }
+            skins.Add((target, visual));
             var part = new Part { target = target, body = body, visual = visual, stiffness = stiffness, previousTarget = target.position };
             parts.Add(part);
             return part;
         }
 
-        private static Transform TransferAccessory(Transform target, Transform parent)
+        private Transform TransferAccessory(Transform target, Transform parent)
         {
             var skin = new GameObject(target.name + " / skin").transform;
             skin.SetParent(parent, false);
             skin.SetPositionAndRotation(target.position, target.rotation);
+            skins.Add((target, skin));
             var children = new List<Transform>();
             foreach (Transform child in target) children.Add(child);
             foreach (Transform child in children)

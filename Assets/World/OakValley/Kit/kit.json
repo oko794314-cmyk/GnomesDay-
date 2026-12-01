@@ -1,0 +1,118 @@
+{
+ "OV_Spruce_0": {
+  "kind": "spruce",
+  "height": 24.0,
+  "dead": false,
+  "tris": [
+   16481,
+   4773,
+   126
+  ]
+ },
+ "OV_Spruce_1": {
+  "kind": "spruce",
+  "height": 18.0,
+  "dead": false,
+  "tris": [
+   11889,
+   3453,
+   126
+  ]
+ },
+ "OV_Spruce_2": {
+  "kind": "spruce",
+  "height": 13.0,
+  "dead": false,
+  "tris": [
+   8705,
+   2469,
+   126
+  ]
+ },
+ "OV_Spruce_3": {
+  "kind": "spruce",
+  "height": 28.0,
+  "dead": false,
+  "tris": [
+   19729,
+   5133,
+   126
+  ]
+ },
+ "OV_Spruce_Young": {
+  "kind": "spruce",
+  "height": 6.5,
+  "dead": false,
+  "tris": [
+   4369,
+   1437,
+   126
+  ]
+ },
+ "OV_Spruce_Dead": {
+  "kind": "spruce",
+  "height": 17.0,
+  "dead": true,
+  "tris": [
+   536,
+   210,
+   210
+  ]
+ },
+ "OV_Boulder_0": {
+  "kind": "boulder",
+  "size": 2.2,
+  "tris": [
+   1280,
+   80
+  ]
+ },
+ "OV_Boulder_1": {
+  "kind": "boulder",
+  "size": 1.4,
+  "tris": [
+   1280,
+   80
+  ]
+ },
+ "OV_Boulder_2": {
+  "kind": "boulder",
+  "size": 3.4,
+  "tris": [
+   1280,
+   80
+  ]
+ },
+ "OV_Slab_0": {
+  "kind": "slab",
+  "size": 2.8,
+  "tris": [
+   1280,
+   80
+  ]
+ },
+ "OV_Slab_1": {
+  "kind": "slab",
+  "size": 4.5,
+  "tris": [
+   1280,
+   80
+  ]
+ },
+ "OV_Crag_0": {
+  "kind": "crag",
+  "size": 3.5,
+  "tris": [
+   1280,
+   80
+  ]
+ },
+ "OV_Crag_1": {
+  "kind": "crag",
+  "size": 5.5,
+  "tris": [
+   1280,
+   80
+  ]
+ }
+}

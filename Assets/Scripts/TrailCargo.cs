@@ -24,6 +24,24 @@ namespace GnomesDay
         // Another system (RowanInteractor) used this E press: no climbing until E is released.
         public void ClaimInteract() => OwnsInteract = true;
         public ForageItem ItemAt(int slot) => slots[slot];
+        public ForageItem Held => hands;
+        // The held item was used up (a rope pegged at a ledge): it leaves the hands and the world.
+        public void ConsumeHeld()
+        {
+            if (!hands) return;
+            var item = hands;
+            hands = null;
+            item.Owner = null;
+            Destroy(item.gameObject);
+        }
+        // Test hook (co-op check): take a given item into the hands as if picked up.
+        public bool TakeForTest(ForageItem item)
+        {
+            if (hands || !item || item.Owner) return false;
+            hands = item; item.Owner = this; SetIgnorePlayer(item, true);
+            item.Body.position = HandPoint();
+            return true;
+        }
         public int Count
         {
             get

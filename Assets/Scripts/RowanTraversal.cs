@@ -52,6 +52,15 @@ namespace GnomesDay
         private readonly Vector3[] handAxes = new Vector3[2];
         public bool IsClimbing => climbing;
         public bool IsMantling => mantling;
+        // Slide: crouch while running (or crouch on a slope too steep to stand on). Momentum carries, gravity pulls
+        // along the slope, friction is low; release crouch, jump or lose the ground to leave it.
+        private bool sliding, crouchHeldBefore;
+        private Vector3 slideVelocity;
+        private float slideAirTime, slideBlend, crouchTap, ledgeCooldown, mantleRate = 2.25f;
+        public bool IsSliding => sliding || slide.magnitude > 1.2f;
+        public bool IsCrouched => crouched;
+        public float SlideSpeed => sliding ? slideVelocity.magnitude : slide.magnitude;
+        public Vector3 Velocity => sliding ? slideVelocity : velocity;
         public float Balance => puppet != null ? 1f - Mathf.Clamp01(puppet.Stagger) : 1f;
         // Movement feel: forgiving jump timing, short hops on a tapped Space, slipping on steep rock,
         // and a comic face-plant when sprinting head-first into a wall.
@@ -80,6 +89,7 @@ namespace GnomesDay
 #if UNITY_EDITOR
         public System.Func<(Vector2 move, bool sprint, bool grab, bool jump)> PreviewInput { private get; set; }
         public System.Func<bool> PreviewCrouch { private get; set; }
+        public void RefillStaminaForProbe() { stamina = 1f; exhausted = sprintExhausted = false; recovery = 0f; }
         public void ResetForProbe(Vector3 point)
         {
             capsule.enabled = false;
@@ -201,9 +211,10 @@ namespace GnomesDay
                     out RaycastHit floor, .45f) && floor.normal.y > .72f)
                 safeGround = transform.position;
 
+            slideBlend = Mathf.MoveTowards(slideBlend, sliding ? 1f : 0f, dt * 6f);
             if (mantling)
             {
-                mantleTime = Mathf.Min(1, mantleTime + dt * 2.25f);
+                mantleTime = Mathf.Min(1, mantleTime + dt * mantleRate);
                 float t = Mathf.SmoothStep(0, 1, mantleTime);
                 Vector3 next = Vector3.Lerp(mantleStart, mantleEnd, Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.48f, .92f, t)));
                 float raised = mantleEnd.y + .16f;
@@ -221,7 +232,8 @@ namespace GnomesDay
 #if UNITY_EDITOR
             if (PreviewCrouch != null) crouchRequested = PreviewCrouch();
 #endif
-            UpdateCrouch(grounded && crouchRequested, dt);
+            UpdateCrouch(grounded && (crouchRequested || sliding), dt);
+            bool slideJump = sliding && jump;
             jump &= !crouched;
             bool lunge = climbing && jump && input.y > .2f && stamina > .2f && lungeTime <= 0f;
             if (grab && !crouched && !exhausted && (!jump || lunge) &&
@@ -276,6 +288,21 @@ namespace GnomesDay
             if (climbing) wallNormal = Vector3.zero;
             climbing = false;
             lungeTime = 0f;
+
+            // a short buffer: isGrounded flickers at a run, the tap must not be lost on an airborne frame
+            crouchTap = crouchRequested && !crouchHeldBefore ? .2f : Mathf.Max(0f, crouchTap - dt);
+            crouchHeldBefore = crouchRequested;
+            bool steepGround = grounded && groundNormal.y < .72f && groundNormal.y > .2f;
+            Vector3 flatVelocity = Vector3.ProjectOnPlane(velocity, Vector3.up);
+            if (!sliding && grounded && crouchRequested && !IsPushing && (steepGround || (crouchTap > 0f && flatVelocity.magnitude > 3.3f)))
+            {
+                sliding = true;
+                slideAirTime = 0f;
+                slideVelocity = flatVelocity * 1.15f + slide;   // keep the run (and any slope slip) as momentum
+                slide = Vector3.zero;
+                squashVelocity -= .8f;
+            }
+            if (sliding && SlideStep(wish, crouchRequested, slideJump, grounded, steepGround, dt, before)) return;
             if (!sprint && stamina > .17f) sprintExhausted = false;
             sprint = sprint && !crouched && !sprintExhausted && stamina > 0 && wish.sqrMagnitude > .08f;
             if (sprint && grounded)
@@ -329,6 +356,17 @@ namespace GnomesDay
                     BeginTumble(velocity + Vector3.up * vertical, Mathf.Clamp(-vertical * .48f, 4f, 8f));
                     return;
                 }
+            }
+            // Ledge grab: jumping or falling toward a lip within arm's reach pulls Rowan up onto it.
+            ledgeCooldown = Mathf.Max(0f, ledgeCooldown - dt);
+            if (!grounded && !crouched && vertical < 2.5f && ledgeCooldown <= 0f && wish.sqrMagnitude > .3f && stamina > .08f &&
+                FindLedge(wish, .5f, 1.75f, out Vector3 lip, out Vector3 lipNormal) && Vector3.Dot(wish.normalized, -lipNormal) > .45f)
+            {
+                stamina = Mathf.Max(0f, stamina - .06f);
+                recovery = Mathf.Max(recovery, .6f);
+                StartMantle(lip);
+                Pose(Vector3.zero, dt, false, true);
+                return;
             }
             UpdateUnevenFootSupport(dt, grounded, vertical > 0.2f);
             groundNormal = Vector3.up;
@@ -428,7 +466,9 @@ namespace GnomesDay
         private void ResetCrouchAndContacts()
         {
             ledgeDrift = Vector3.zero;
-            slide = pendingBonk = Vector3.zero;
+            slide = pendingBonk = slideVelocity = Vector3.zero;
+            sliding = false;
+            slideBlend = 0f;
             groundNormal = Vector3.up;
             airborneTumble = crouched = false;
             crouchBlend = 0f;
@@ -491,12 +531,100 @@ namespace GnomesDay
 
         private void TryMantle()
         {
-            Vector3 origin = transform.position + Vector3.up * 1.62f - wallNormal * .62f;
-            if (Physics.Raycast(transform.position + Vector3.up * 1.49f, -wallNormal, .74f)) return;
-            if (!Physics.Raycast(origin, Vector3.down, out RaycastHit top, .94f) || top.normal.y < .65f) return;
-            Vector3 end = top.point + Vector3.up * .055f - wallNormal * .21f;
-            if (Physics.CheckCapsule(end + Vector3.up * .38f, end + Vector3.up * 1.35f, .27f)) return;
-            mantleStart = transform.position; mantleEnd = end; mantleTime = 0; mantling = true; climbing = false;
+            if (FindLedge(-wallNormal, .45f, 1.6f, out Vector3 top, out _)) StartMantle(top);   // on the wall: lip within a pull of the hands
+        }
+
+        private void StartMantle(Vector3 top)
+        {
+            mantleStart = transform.position; mantleEnd = top; mantleTime = 0; mantling = true; climbing = false;
+            // a low lip is a quick hop-up, a high one a slower pull
+            mantleRate = Mathf.Lerp(2.7f, 1.9f, Mathf.InverseLerp(.5f, 1.9f, top.y - transform.position.y));
+            velocity = slide = slideVelocity = Vector3.zero;
+            vertical = 0f;
+            sliding = false;
+            ledgeCooldown = .4f;
+        }
+
+        // A lip Rowan can pull up onto: a wall in front (sphere casts at shin, chest and head height), a walkable
+        // top found by a sphere cast down just behind the wall face, free space above the wall face (the cast
+        // must start in the open) and room to stand on top.
+        private bool FindLedge(Vector3 direction, float minRise, float maxRise, out Vector3 top, out Vector3 normal)
+        {
+            top = normal = Vector3.zero;
+            direction = Vector3.ProjectOnPlane(direction, Vector3.up);
+            if (direction.sqrMagnitude < 1e-4f) return false;
+            direction.Normalize();
+            Vector3 feet = transform.position;
+            const int mask = Physics.DefaultRaycastLayers;
+            const QueryTriggerInteraction triggers = QueryTriggerInteraction.Ignore;
+            bool found = false;
+            RaycastHit wall = default;
+            for (int i = 0; i < 3 && !found; i++)
+            {
+                if (!Physics.SphereCast(feet + Vector3.up * (.35f + i * .55f), .16f, direction, out RaycastHit hit, .75f, mask, triggers)) continue;
+                if (Mathf.Abs(hit.normal.y) > .6f || !Climbable(hit.collider)) continue;
+                wall = hit;
+                found = true;
+            }
+            if (!found) return false;
+            normal = Vector3.ProjectOnPlane(wall.normal, Vector3.up).normalized;
+            if (normal.sqrMagnitude < .5f) normal = -direction;
+            Vector3 inside = wall.point - normal * .3f;
+            Vector3 from = new Vector3(inside.x, feet.y + maxRise + .45f, inside.z);
+            if (Physics.CheckSphere(from, .14f, mask, triggers)) return false;   // the wall goes on above the reach
+            if (!Physics.SphereCast(from, .14f, Vector3.down, out RaycastHit lip, maxRise + .45f - minRise + .14f, mask, triggers)) return false;
+            if (lip.normal.y < .65f || !Climbable(lip.collider)) return false;
+            float rise = lip.point.y - feet.y;
+            if (rise < minRise || rise > maxRise) return false;
+            top = new Vector3(inside.x, lip.point.y + .055f, inside.z);
+            return !Physics.CheckCapsule(top + Vector3.up * .38f, top + Vector3.up * 1.35f, .27f, mask, triggers);
+        }
+
+        // One frame of crouch-sliding. Returns false when the slide ends this frame (normal movement takes over).
+        private bool SlideStep(Vector3 wish, bool crouchHeld, bool jump, bool grounded, bool steepGround, float dt, Vector3 before)
+        {
+            Vector3 n = grounded ? groundNormal : Vector3.up;
+            // gravity along the slope: the horizontal part of g·sin(slope) along the fall line
+            Vector3 fallLine = Vector3.ProjectOnPlane(Vector3.ProjectOnPlane(Vector3.down, n), Vector3.up);
+            if (grounded) slideVelocity += fallLine * (9.81f * dt);
+            float friction = grounded ? (steepGround ? .9f : 3.2f) : .4f;
+            slideVelocity = Vector3.MoveTowards(slideVelocity, Vector3.zero, friction * dt);
+            if (wish.sqrMagnitude > .05f && slideVelocity.sqrMagnitude > .01f)
+                slideVelocity = Vector3.RotateTowards(slideVelocity, wish.normalized * slideVelocity.magnitude, 1.1f * dt, 0f);
+            slideVelocity = Vector3.ClampMagnitude(slideVelocity, 11f);
+            slideAirTime = grounded ? 0f : slideAirTime + dt;
+            float speed = slideVelocity.magnitude;
+            if (jump || slideAirTime > .3f || !crouchHeld || (!steepGround && speed < 1.1f))
+            {
+                sliding = false;
+                velocity = slideVelocity;
+                if (jump && slideAirTime < CoyoteTime && stamina >= .075f)
+                {
+                    // slide-jump keeps the momentum
+                    vertical = 6.3f;
+                    coyote = jumpBuffer = 0f;
+                    squashVelocity -= 1f;
+                    stamina = Mathf.Max(0f, stamina - .075f);
+                    recovery = Mathf.Max(recovery, .44f);
+                }
+                return false;
+            }
+            if (grounded && vertical < 0f) vertical = -2f;
+            vertical = Mathf.Max(-26f, vertical - 21f * dt);
+            Vector3 along = grounded && speed > .01f ? Vector3.ProjectOnPlane(slideVelocity, n).normalized * speed : slideVelocity;
+            velocity = slideVelocity;
+            if (slideVelocity.sqrMagnitude > .1f) Face(slideVelocity, dt, 8f);
+            if (grounded) fallingFrom = transform.position.y;
+            groundNormal = Vector3.up;
+            pendingBonk = Vector3.zero;
+            CollisionFlags hit = capsule.Move((along + Vector3.up * vertical) * dt);
+            // a wall soaks up the slide instead of letting Rowan grind along it at full speed
+            Vector3 actual = Vector3.ProjectOnPlane(capsule.velocity, Vector3.up);
+            if ((hit & CollisionFlags.Sides) != 0 && actual.magnitude < speed * .7f) slideVelocity = actual;
+            bool landed = (hit & CollisionFlags.Below) != 0;
+            Pose((velocity - before) / dt, dt, landed, false);
+            if (landed && speed > 3f) EmitDust();
+            return true;
         }
 
         private void Face(Vector3 direction, float dt, float response)
@@ -550,7 +678,7 @@ namespace GnomesDay
         {
             if (motion == null) { PoseLegacy(acceleration, dt, grounded, onWall); return; }
             float speed = velocity.magnitude;
-            if (grounded) phase += speed * dt * Mathf.Lerp(5.8f, 4.9f, Mathf.InverseLerp(2.6f, 4.8f, speed));
+            if (grounded) phase += speed * dt * Mathf.Lerp(5.8f, 4.9f, Mathf.InverseLerp(2.6f, 4.8f, speed)) * (1f - slideBlend);
             idleTime += dt;
             airTime = grounded || onWall ? 0f : airTime + dt;
             landTime += dt;
@@ -558,7 +686,7 @@ namespace GnomesDay
             airBlend = Mathf.MoveTowards(airBlend, grounded || onWall ? 0f : 1f, dt * (grounded ? 12f : 7f));
 
             pose.Clear();
-            float move = Mathf.Clamp01(speed / 1.1f);
+            float move = Mathf.Clamp01(speed / 1.1f) * (1f - slideBlend);   // sliding feet do not stride
             // Turning on the spot shuffles the feet instead of sliding them round.
             float yaw = transform.eulerAngles.y;
             float yawRate = Mathf.DeltaAngle(lastYaw, yaw) / dt;
@@ -587,6 +715,7 @@ namespace GnomesDay
             float wallTilt = onWall && !mantling && wallNormal != Vector3.zero ? Mathf.Asin(Mathf.Clamp(wallNormal.y, -1, 1)) * Mathf.Rad2Deg * .85f : 0f;
             pushBlend = Mathf.MoveTowards(pushBlend, IsPushing && !onWall ? 1f : 0f, dt * 6f);
             Vector3 target = new Vector3(pushBlend * 15f + (onWall ? -10f + wallTilt - (lungeTime > 0 ? 9f : 0f) : speed * .9f + local.z * .40f), 0, -local.x * .75f);
+            target.x = Mathf.Lerp(target.x, -26f, slideBlend);   // sliding: sit back, weight on the heels
             lean = Vector3.SmoothDamp(lean, target, ref leanVelocity, .12f, 140f, dt);
             squashVelocity += (-145f * squash - 12f * squashVelocity) * dt;
             squash += squashVelocity * dt;
@@ -594,7 +723,7 @@ namespace GnomesDay
             Quaternion bodyRot = Quaternion.Euler(lean + Vector3.right * (11f * crouchBlend)) * pose.Rot(RowanChannel.Body);
             Vector3 bodyScale = Vector3.Scale(pose.bodyScale,
                 new Vector3(1 + compression * .53f, 1 - compression, 1 + compression * .53f));
-            Vector3 bodyPos = bodyRest + pose.Pos(RowanChannel.Body) + new Vector3(0, -compression * .36f - .24f * crouchBlend, 0);
+            Vector3 bodyPos = bodyRest + pose.Pos(RowanChannel.Body) + new Vector3(0, -compression * .36f - .24f * crouchBlend - .08f * slideBlend, 0);
             if (!bodySmoothReady)
             {
                 bodyPosSmooth = bodyPos; bodyRotSmooth = bodyRot; bodyScaleSmooth = bodyScale; bodySmoothReady = true;
