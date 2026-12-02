@@ -204,34 +204,42 @@ def meadow(N=1024, seed=4):
 
 # ------------------------------------------------------------------ 5. spruce branch card (RGBA, not tiling)
 def needles_card(H=1024, W=512, seed=5):
+    """Feather-shaped spruce spray: main twig, side twigs that shorten towards the tip, needles as short dabs,
+    clear gaps between side twigs so the silhouette reads as layered sprays, not as a filled rectangle."""
     rng = np.random.default_rng(seed)
     c = Canvas(H, W, wrap=False)
-    dark, mid, light, tip = hexc("17301f"), hexc("2c4f2e"), hexc("4d7340"), hexc("8aa85a")
-    # main twig from bottom-centre upward, side twigs, needles as short dabs (painted inside -> fresh tips)
-    def twig(x, y, ang, L, depth):
-        n = int(L / 4)
+    dark, mid, light, tip = hexc("21412a"), hexc("3a6638"), hexc("5f8a48"), hexc("9fc062")
+
+    def needled(x, y, ang, L, nl0, depth_col):
+        n = max(2, int(L / 5))
         for i in range(n):
             t = i / max(n - 1, 1)
             px, py = x + np.cos(ang) * L * t, y + np.sin(ang) * L * t
-            c.stroke(px, py, ang, 5, 2.2 if depth == 0 else 1.4, hexc("4a3324"), 1, taper=False)
+            c.stroke(px, py, ang, 4, 1.3, hexc("4a3324"), 1, taper=False)
             for side in (-1, 1):
-                a2 = ang + side * rng.uniform(.6, 1.1)
-                nl = rng.uniform(14, 24) * (1 - .55 * t) * (0.7 if depth else 1)
-                col = np.array(dark) * (1 - t) + np.array(mid) * t
-                if rng.random() < .35: col = np.array(light)
-                c.stroke(px + np.cos(a2) * nl * .5, py + np.sin(a2) * nl * .5, a2, nl * .6, 3.2, col, 1)
-            if t > .7:  # fresh light-green spring tips
-                a2 = ang + rng.normal(0, .5); nl = 12
-                c.stroke(px + np.cos(a2) * nl * .5, py + np.sin(a2) * nl * .5, a2, 6, 2.4, tip, .9)
-        if depth < 2 and L > 40:
-            for k in range(int(L / 45)):
-                t = rng.uniform(.15, .8)
-                for side in (-1, 1):
-                    twig(x + np.cos(ang) * L * t, y + np.sin(ang) * L * t, ang + side * rng.uniform(.5, .9),
-                         L * rng.uniform(.3, .45), depth + 1)
-    twig(W / 2, H - 20, -np.pi / 2, H - 70, 0)
+                a2 = ang + side * rng.uniform(.5, .9)
+                nl = nl0 * (1 - .5 * t) * rng.uniform(.8, 1.2)
+                col = np.array(depth_col) * (1 - t) + np.array(mid) * t
+                if rng.random() < .3: col = np.array(light)
+                c.stroke(px + np.cos(a2) * nl * .5, py + np.sin(a2) * nl * .5, a2, nl * .55, 4.2, col, 1)
+            if t > .75:
+                c.stroke(px + np.cos(ang) * 6, py + np.sin(ang) * 6, ang + rng.normal(0, .3), 6, 2.6, tip, .95)
+
+    x0, y0 = W / 2, H - 16
+    Lm = H - 60
+    k = 0
+    y = 0.0
+    while True:
+        t = 0.06 + k * 0.04
+        if t > .95: break
+        px, py = x0 + rng.normal(0, 2), y0 - Lm * t
+        side = 1 if k % 2 else -1
+        sl = (W * .40) * (1 - t) ** .6 * rng.uniform(.85, 1.1)
+        ang = -np.pi / 2 + side * rng.uniform(.75, 1.0)
+        needled(px, py, ang, sl, 30, dark if t < .5 else mid)
+        k += 1
+    needled(x0, y0, -np.pi / 2, Lm, 34, dark)
     a = c.a
-    # bleed colour into transparent pixels so mips don't get dark halos
     rgb = c.rgb.copy(); filled = a > .05
     for _ in range(8):
         acc = np.zeros_like(rgb); cnt = np.zeros(a.shape)
@@ -342,7 +350,24 @@ def salt(N=512, seed=9):
     save("T_SaltCrystal", c.rgb, height=blur(c.hgt, 2), nstrength=2)
 
 
+# ------------------------------------------------------------------ 10. giant mushroom stem (fibrous, creamy)
+def mushroom_stem(N=1024, seed=10):
+    rng = np.random.default_rng(seed)
+    big = fnoise(N, N, 5, rng, (1, 5))
+    yy = np.linspace(0, 1, N)[:, None] * np.ones((1, N))
+    pal = [(0, hexc("6f5a6e")), (.4, hexc("b7a2a8")), (.75, hexc("e4d6cc")), (1, hexc("f7efe4"))]
+    c = Canvas(N, N); c.rgb[:] = ramp(big * .5 + .3 - yy * .15, pal); c.hgt[:] = .5
+    for _ in range(6000):
+        x, y = rng.random() * N, rng.random() * N
+        t = big[int(y), int(x)] * .5 + rng.uniform(.15, .5) - y / N * .15
+        c.stroke(x, y, np.pi / 2 + rng.normal(0, .04), rng.uniform(30, 110), rng.uniform(2, 6), ramp(np.array(t), pal), .6, hval=t)
+    for _ in range(300):  # violet bruises near the bottom (rows near the bottom of the image = base of the stem)
+        x, y = rng.random() * N, rng.uniform(.6, 1) * N
+        c.stroke(x, y, np.pi / 2, rng.uniform(10, 40), rng.uniform(4, 12), hexc("5b4870"), .35)
+    save("T_GiantMushroom_Stem", c.rgb, height=blur(c.hgt, 1), nstrength=4)
+
+
 if __name__ == "__main__":
     import time
-    for f in (bark, limestone, moss, meadow, needles_card, fern_card, mushroom, ruin_stone, salt):
+    for f in (bark, limestone, moss, meadow, needles_card, fern_card, mushroom, ruin_stone, salt, mushroom_stem):
         t = time.time(); f(); print(f.__name__, round(time.time() - t, 1), "s")
