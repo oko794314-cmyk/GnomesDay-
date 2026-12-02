@@ -367,7 +367,51 @@ def mushroom_stem(N=1024, seed=10):
     save("T_GiantMushroom_Stem", c.rgb, height=blur(c.hgt, 1), nstrength=4)
 
 
+# ------------------------------------------------------------------ 11. wooden shingles (roofs of Carpathian huts, weathered silver-brown)
+def shingles(N=1024, seed=11):
+    rng = np.random.default_rng(seed)
+    big = fnoise(N, N, 4, rng)
+    pal = [(0, hexc("2e2621")), (.35, hexc("5a4a3e")), (.7, hexc("857262")), (1, hexc("a89886"))]
+    c = Canvas(N, N); c.rgb[:] = hexc("241c17"); c.hgt[:] = 0
+    rows = 16; rh = N / rows
+    for r_ in range(rows):
+        y = (r_ + 1) * rh
+        x = rng.uniform(0, 30) + (r_ % 2) * 20
+        while x < N + 40:
+            w = rng.uniform(26, 44)
+            t = big[int(y) % N, int(x) % N] * .6 + rng.uniform(.1, .45)
+            col = np.array(ramp(np.array(t), pal))
+            if rng.random() < .12: col = col * .6 + np.array(hexc("5e6b45")) * .4  # moss on old shingles
+            # each shingle: a tall soft stroke, darker at the bottom edge (shadow of the next row)
+            c.stroke(x, y - rh * .62, np.pi / 2, rh * .62, w * .48, col, 1, hval=.4 + t * .5, taper=False, bristle=.25, rng=rng)
+            c.stroke(x, y - 3, 0, w * .48, 2.5, hexc("1c1511"), .8, hval=0, taper=False)
+            x += w + rng.uniform(1, 3)
+    save("T_Shingles", c.rgb, height=blur(c.hgt, 1), nstrength=5)
+
+
+# ------------------------------------------------------------------ 12. log wall (hutsul hut), logs run along U
+def logs(N=1024, seed=12):
+    rng = np.random.default_rng(seed)
+    yy = np.linspace(0, 1, N)[:, None] * np.ones((1, N))
+    big = fnoise(N, N, 5, rng, (5, 1))
+    rows = 4
+    ph = (yy * rows) % 1.0
+    roundness = np.sin(ph * np.pi)  # log cross-section shading
+    pal = [(0, hexc("2b1a10")), (.4, hexc("6a4128")), (.75, hexc("9c6a40")), (1, hexc("c89566"))]
+    c = Canvas(N, N); c.rgb[:] = ramp(roundness * .75 + big * .25, pal); c.hgt[:] = roundness
+    for _ in range(5000):
+        x, y = rng.random() * N, rng.random() * N
+        rr = np.sin(((y / N) * rows % 1) * np.pi)
+        t = rr * .7 + rng.uniform(0, .3)
+        c.stroke(x, y, rng.normal(0, .02), rng.uniform(30, 120), rng.uniform(1.5, 4), ramp(np.array(t), pal), .5, hval=rr)
+    for k in range(rows + 1):  # dark gaps with moss/clay chinking between logs
+        y = k * N / rows
+        for _ in range(int(N / 6)):
+            c.stroke(rng.random() * N, y + rng.normal(0, 2), 0, rng.uniform(8, 20), 3.5, hexc("4b3f30") if rng.random() < .7 else hexc("54643a"), .9, hval=0)
+    save("T_Logs", c.rgb, height=blur(c.hgt, 1), nstrength=5)
+
+
 if __name__ == "__main__":
     import time
-    for f in (bark, limestone, moss, meadow, needles_card, fern_card, mushroom, ruin_stone, salt, mushroom_stem):
+    for f in (bark, limestone, moss, meadow, needles_card, fern_card, mushroom, ruin_stone, salt, mushroom_stem, shingles, logs):
         t = time.time(); f(); print(f.__name__, round(time.time() - t, 1), "s")
