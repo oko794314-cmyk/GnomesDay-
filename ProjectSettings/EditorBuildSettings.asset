@@ -29,5 +29,8 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/SleepingOakValley.unity
     guid: fe59276b80238394ebdc061888a9a788
+  - enabled: 1
+    path: Assets/Scenes/OakValleyV2.unity
+    guid: 62e9e39527ca31c42b90f757858f51b1
   m_configObjects: {}
   m_UseUCBPForAssetBundles: 0

@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: OV_FallWater
+  m_Shader: {fileID: 4800000, guid: bde2a4272d3bc9e42b36c6bfc20260bd, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 1
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _DepthRange: 2.2
+    - _FoamWidth: 0.45
+    - _Ripple: 0.9
+    - _RippleStrength: 0.35
+    - _Smoothness: 0.92
+    m_Colors:
+    - _Deep: {r: 0.04, g: 0.17, b: 0.27, a: 0.93}
+    - _Flow: {r: 0, g: -2.5, b: 0, a: 0}
+    - _Foam: {r: 0.93, g: 0.97, b: 0.95, a: 1}
+    - _Shallow: {r: 0.2, g: 0.58, b: 0.56, a: 0.55}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

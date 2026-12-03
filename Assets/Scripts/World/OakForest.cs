@@ -28,7 +28,7 @@ namespace GnomesDay.World
         public int[] proto = System.Array.Empty<int>();
         public Vector3[] position = System.Array.Empty<Vector3>();
         public float[] yaw = System.Array.Empty<float>(), scale = System.Array.Empty<float>();
-        public float cell = 32f, size = 1536f;
+        public float cell = 32f, size = 1536f, originX, originZ;   // instances live in [origin, origin + size]
         public float distanceScale = 1f;       // quality presets scale the LOD / draw distances
         public int DrawnInstances { get; private set; }
 
@@ -62,7 +62,7 @@ namespace GnomesDay.World
                     int c = z * cellsPerSide + x;
                     if (cells[c] == null) continue;
                     var b = new Bounds();
-                    b.SetMinMax(new Vector3(x * cell - 8, minY[c], z * cell - 8), new Vector3((x + 1) * cell + 8, maxY[c], (z + 1) * cell + 8));
+                    b.SetMinMax(new Vector3(originX + x * cell - 8, minY[c], originZ + z * cell - 8), new Vector3(originX + (x + 1) * cell + 8, maxY[c], originZ + (z + 1) * cell + 8));
                     cellBounds[c] = b;
                 }
             gather = new List<Matrix4x4>[protos.Length][];
@@ -76,7 +76,7 @@ namespace GnomesDay.World
         }
 
         private int Cell(Vector3 p) =>
-            Mathf.Clamp((int)(p.z / cell), 0, cellsPerSide - 1) * cellsPerSide + Mathf.Clamp((int)(p.x / cell), 0, cellsPerSide - 1);
+            Mathf.Clamp((int)((p.z - originZ) / cell), 0, cellsPerSide - 1) * cellsPerSide + Mathf.Clamp((int)((p.x - originX) / cell), 0, cellsPerSide - 1);
 
         private void Update()
         {
@@ -88,8 +88,8 @@ namespace GnomesDay.World
             foreach (var pr in protos) maxDraw = Mathf.Max(maxDraw, pr.lodEnd[^1] * distanceScale);
             for (int p = 0; p < protos.Length; p++) foreach (var g in gather[p]) g.Clear();
             int reach = Mathf.CeilToInt(maxDraw / cell) + 1;
-            int cx0 = Mathf.Clamp((int)(c.x / cell) - reach, 0, cellsPerSide - 1), cx1 = Mathf.Clamp((int)(c.x / cell) + reach, 0, cellsPerSide - 1);
-            int cz0 = Mathf.Clamp((int)(c.z / cell) - reach, 0, cellsPerSide - 1), cz1 = Mathf.Clamp((int)(c.z / cell) + reach, 0, cellsPerSide - 1);
+            int cx0 = Mathf.Clamp((int)((c.x - originX) / cell) - reach, 0, cellsPerSide - 1), cx1 = Mathf.Clamp((int)((c.x - originX) / cell) + reach, 0, cellsPerSide - 1);
+            int cz0 = Mathf.Clamp((int)((c.z - originZ) / cell) - reach, 0, cellsPerSide - 1), cz1 = Mathf.Clamp((int)((c.z - originZ) / cell) + reach, 0, cellsPerSide - 1);
             for (int z = cz0; z <= cz1; z++)
                 for (int x = cx0; x <= cx1; x++)
                 {

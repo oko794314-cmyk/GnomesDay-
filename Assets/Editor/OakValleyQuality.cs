@@ -45,7 +45,7 @@ namespace GnomesDay.Editor
             }
             var ca = Get<ColorAdjustments>();
             // PEAK-like: milky, slightly desaturated, lifted shadows, cream highlights (no harsh contrast)
-            ca.postExposure.Override(.18f); ca.saturation.Override(-14f); ca.contrast.Override(6f);
+            ca.postExposure.Override(0f); ca.saturation.Override(-4f); ca.contrast.Override(14f);
             var lgg = Get<LiftGammaGain>();
             lgg.lift.Override(new Vector4(1f, 1.01f, 1.05f, .035f));
             lgg.gain.Override(new Vector4(1.04f, 1.01f, .95f, 0f));
@@ -75,7 +75,9 @@ namespace GnomesDay.Editor
         }
 
         // Painted clouds: soft procedural cloud textures on big billboards in a ring high around the valley.
-        private static void OakClouds(Transform root)
+        private static void OakClouds(Transform root) => OakClouds(root, new Vector3(D.Size * .5f, 0, D.Size * .5f), 1300f, 520f);
+
+        private static void OakClouds(Transform root, Vector3 centre, float ringRadius, float baseHeight)
         {
             var parent = new GameObject("Painted clouds").transform; parent.SetParent(root, false);
             var mats = new Material[4];
@@ -129,11 +131,10 @@ namespace GnomesDay.Editor
             quad.SetTriangles(new[] { 0, 2, 1, 0, 3, 2 }, 0); quad.RecalculateNormals(); quad.RecalculateBounds();
             quad = Store(quad);
             var rnd2 = new System.Random(71);
-            Vector3 centre = new(D.Size * .5f, 0, D.Size * .5f);
             for (int i = 0; i < 26; i++)
             {
-                float a = i / 26f * Mathf.PI * 2 + (float)rnd2.NextDouble() * .2f, r = 1300f + (float)rnd2.NextDouble() * 700f;
-                Vector3 p = centre + new Vector3(Mathf.Cos(a) * r, 520f + (float)rnd2.NextDouble() * 380f, Mathf.Sin(a) * r);
+                float a = i / 26f * Mathf.PI * 2 + (float)rnd2.NextDouble() * .2f, r = ringRadius + (float)rnd2.NextDouble() * ringRadius * .55f;
+                Vector3 p = centre + new Vector3(Mathf.Cos(a) * r, baseHeight + (float)rnd2.NextDouble() * 380f, Mathf.Sin(a) * r);
                 var go = new GameObject("Cloud");
                 go.transform.SetParent(parent, false);
                 go.transform.position = p;
