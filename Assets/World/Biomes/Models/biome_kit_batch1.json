@@ -1,0 +1,138 @@
+{
+ "BM_Spruce_Carpathian_A": {
+  "kind": "spruce",
+  "tris": [
+   3778,
+   618
+  ],
+  "size_m": [
+   9.36,
+   9.38,
+   26.58
+  ]
+ },
+ "BM_Spruce_Carpathian_B": {
+  "kind": "spruce",
+  "tris": [
+   2610,
+   542
+  ],
+  "size_m": [
+   6.91,
+   6.73,
+   18.92
+  ]
+ },
+ "BM_Cliff_Limestone": {
+  "kind": "wall",
+  "tris": [
+   5120,
+   320
+  ],
+  "size_m": [
+   24.88,
+   13.61,
+   30.69
+  ]
+ },
+ "BM_Pinnacle_Limestone": {
+  "kind": "pinnacle",
+  "tris": [
+   5120,
+   320
+  ],
+  "size_m": [
+   5.46,
+   4.34,
+   30.45
+  ]
+ },
+ "BM_Boulder_A": {
+  "kind": "boulder",
+  "tris": [
+   5120
+  ],
+  "size_m": [
+   3.92,
+   3.65,
+   2.88
+  ]
+ },
+ "BM_Boulder_B": {
+  "kind": "boulder",
+  "tris": [
+   5120
+  ],
+  "size_m": [
+   2.42,
+   1.89,
+   1.72
+  ]
+ },
+ "BM_Fern_A": {
+  "kind": "fern",
+  "tris": [
+   180
+  ],
+  "size_m": [
+   1.88,
+   1.91,
+   0.92
+  ]
+ },
+ "BM_GiantMushroom_A": {
+  "kind": "mushroom",
+  "tris": [
+   4320
+  ],
+  "size_m": [
+   15.23,
+   15.33,
+   16.54
+  ]
+ },
+ "BM_RuinColumn_Whole": {
+  "kind": "ruin",
+  "tris": [
+   2720
+  ],
+  "size_m": [
+   3.93,
+   3.9,
+   9.02
+  ]
+ },
+ "BM_RuinColumn_Broken": {
+  "kind": "ruin",
+  "tris": [
+   2560
+  ],
+  "size_m": [
+   3.85,
+   3.77,
+   6.32
+  ]
+ },
+ "BM_RuinArch": {
+  "kind": "ruin",
+  "tris": [
+   5184
+  ],
+  "size_m": [
+   10.12,
+   1.44,
+   11.1
+  ]
+ },
+ "BM_SaltCluster_A": {
+  "kind": "crystal",
+  "tris": [
+   234
+  ],
+  "size_m": [
+   2.34,
+   1.63,
+   2.57
+  ]
+ }
+}
