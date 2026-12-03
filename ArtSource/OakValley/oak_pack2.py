@@ -15,6 +15,8 @@ sys.path.insert(0, os.path.dirname(__file__))
 out = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else os.path.join(os.path.dirname(__file__), "export2")
 os.makedirs(out, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
+import oak_bake
+_w = bpy.data.worlds.new("bakeworld"); bpy.context.scene.world = _w; _w.light_settings.distance = 1.6
 MATS = ["OV_Bark", "OV_Wood", "OV_Cap", "OV_Stone", "OV_Glow", "OV_Thatch"]
 BARK, WOOD, CAP, STONE, GLOW, THATCH = range(6)
 info = {}
@@ -390,6 +392,7 @@ for ob in waterwheel("OV_Waterwheel", 21): objs.append(ob)
 objs.append(watchtower("OV_Watchtower", 31))
 objs.append(well("OV_Well", 41))
 for ob in objs:
+    oak_bake.bake(ob, ao_strength=.7, edge=.35, ao_distance=1.6)
     export(ob, ob.name + ".fbx")
     info[ob.name] = {"tris": sum(len(p.vertices) - 2 for p in ob.data.polygons), "size": list(ob.dimensions)}
 with open(os.path.join(out, "pack2.json"), "w") as fh:
@@ -418,7 +421,7 @@ go = bpy.data.objects.new("ground", g); scene.collection.objects.link(go)
 gm = bpy.data.materials.new("gm"); gm.use_nodes = True; gm.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (.14, .18, .09, 1); go.data.materials.append(gm)
 sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", 'SUN')); scene.collection.objects.link(sun)
 sun.rotation_euler = (math.radians(55), 0, math.radians(-35)); sun.data.energy = 3.5
-world = bpy.data.worlds.new("w"); scene.world = world; world.use_nodes = True
+world = bpy.context.scene.world; world.use_nodes = True
 world.node_tree.nodes["Background"].inputs["Color"].default_value = (.5, .6, .75, 1); world.node_tree.nodes["Background"].inputs["Strength"].default_value = .9
 cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); scene.collection.objects.link(cam)
 cam.location = (x / 2, -30, 5.5); cam.rotation_euler = (math.radians(82), 0, 0); cam.data.lens = 22; scene.camera = cam

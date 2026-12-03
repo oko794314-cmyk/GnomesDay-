@@ -307,7 +307,7 @@ namespace GnomesDay.Editor
             var fp2 = G("MV_SM_Flowers_bell", "MV_SM_Flowers_daisy", "MV_SM_Flowers_star", "MV_SM_Flowers_butter");
             grassField.grassMeshes = gp.Select(k => k.mesh).ToArray(); grassField.grassHeights = gp.Select(k => k.height).ToArray();
             grassField.flowerMeshes = fp2.Select(k => k.mesh).ToArray(); grassField.flowerHeights = fp2.Select(k => k.height).ToArray();
-            grassField.grassMaterial = gp.Length > 0 ? OakGrassTint(gp[0].materials[0], "OV_Grass", new Color(.56f, .66f, .40f)) : null;
+            grassField.grassMaterial = gp.Length > 0 ? OakGrassTint(gp[0].materials[0], "OV_Grass", new Color(.52f, .58f, .38f)) : null;
             grassField.flowerMaterial = fp2.Length > 0 ? fp2[0].materials[0] : null;
             grassField.radius = 42f; grassField.grassDensity = .75f; grassField.flowerDensity = .1f; grassField.grassSize = .62f;
 

@@ -125,7 +125,8 @@ namespace GnomesDay.Editor
             atmosphere.dayPreset.horizon = new Color(.50f, .70f, .93f);
             atmosphere.dayPreset.zenith = new Color(.16f, .38f, .82f);
             atmosphere.dayPreset.mistColor = new Color(.55f, .68f, .86f);
-            atmosphere.dayPreset.mist = .0016f;
+            atmosphere.dayPreset.mist = .0026f;   // light aerial perspective: the far valley melts into a pale haze
+            atmosphere.dayPreset.mistColor = new Color(.72f, .80f, .88f);
             // night: Dark Fantasy without horror — violet sky, cold moonlight, glowing caps and crystals carry the light
             atmosphere.nightPreset.horizon = new Color(.20f, .13f, .34f);
             atmosphere.nightPreset.zenith = new Color(.05f, .03f, .13f);
@@ -140,6 +141,7 @@ namespace GnomesDay.Editor
             life.moteMaterial = FxMaterial("Map_FX_Mote", "Gnomes Day/Mote", null);
             life.leafMaterial = FxMaterial("Map_FX_Leaf", "Gnomes Day/Foliage", m => { m.SetFloat("_Wind", 0); m.SetFloat("_Translucency", .5f); });
             OakGrade(root);
+            OakClouds(root);
             OakBenchViews(f, root);
 
             EditorSceneManager.SaveScene(scene, OakValleyScene);

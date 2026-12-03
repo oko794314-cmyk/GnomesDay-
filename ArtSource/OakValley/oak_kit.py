@@ -275,6 +275,9 @@ def tris(ob): return sum(len(p.vertices) - 2 for p in ob.data.polygons)
 
 
 clear()
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import oak_bake
+_w = bpy.data.worlds.new("bakeworld"); bpy.context.scene.world = _w; _w.light_settings.distance = 2.5
 assets = []
 spruces = [("OV_Spruce_0", 11, 24.0, False), ("OV_Spruce_1", 23, 18.0, False), ("OV_Spruce_2", 37, 13.0, False),
            ("OV_Spruce_3", 51, 28.0, False), ("OV_Spruce_Young", 61, 6.5, False), ("OV_Spruce_Dead", 71, 17.0, True)]
@@ -282,6 +285,7 @@ for name, seed, H, dead in spruces:
     lods = []
     for lod in range(3):
         ob = spruce(f"{name}_LOD{lod}", seed, H, lod, dead)
+        oak_bake.bake(ob, ao_strength=.7 if lod < 2 else .4, edge=.3, ao_distance=2.5)
         export(ob, f"{name}_LOD{lod}.fbx")
         lods.append(tris(ob))
         assets.append(ob)
@@ -292,6 +296,7 @@ for name, seed, size, kind in rocks:
     lods = []
     for lod in range(2):
         ob = rock(f"{name}_LOD{lod}", seed, size, kind, lod)
+        oak_bake.bake(ob, ao_strength=.6, edge=.5, ao_distance=size * .6)
         export(ob, f"{name}_LOD{lod}.fbx")
         lods.append(tris(ob))
         assets.append(ob)
@@ -321,7 +326,7 @@ gm = bpy.data.materials.new("groundmat"); gm.use_nodes = True
 gm.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (.12, .16, .08, 1); g.data.materials.append(gm)
 sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", 'SUN')); scene.collection.objects.link(sun)
 sun.rotation_euler = (math.radians(50), 0, math.radians(30)); sun.data.energy = 3.2
-world = bpy.data.worlds.new("w"); scene.world = world; world.use_nodes = True
+world = bpy.context.scene.world; world.use_nodes = True
 world.node_tree.nodes["Background"].inputs["Color"].default_value = (.45, .55, .7, 1)
 world.node_tree.nodes["Background"].inputs["Strength"].default_value = .8
 cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); scene.collection.objects.link(cam)

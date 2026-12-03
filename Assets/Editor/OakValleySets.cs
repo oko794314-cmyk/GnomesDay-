@@ -33,7 +33,7 @@ namespace GnomesDay.Editor
                 _ => null,
             };
             if (key != null) SurfaceLibrary.Apply(m, key);
-            if (name == "PK_Foliage") { m.shader = Shader.Find("Gnomes Day/Foliage"); m.SetFloat("_Wind", .06f); m.SetFloat("_Translucency", .35f); }
+            if (name == "PK_Foliage") { m.shader = Shader.Find("Gnomes Day/Foliage"); m.SetFloat("_Wind", .06f); m.SetFloat("_Translucency", .3f); m.color = new Color(.40f, .48f, .27f); }
             m.enableInstancing = true;
             EditorUtility.SetDirty(m);
             return pkMats[name] = m;

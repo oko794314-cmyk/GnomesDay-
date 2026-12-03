@@ -33,12 +33,12 @@ Material:
     - _Grain: 45
     - _PaintedLight: 0.35
     - _TrailMix: 0
-    - _Translucency: 0.35
+    - _Translucency: 0.3
     - _Wind: 0.06
     - _WindSpeed: 1.2
     - _Wrap: 0.6
     m_Colors:
-    - _Color: {r: 0.42, g: 0.66, b: 0.26, a: 1}
+    - _Color: {r: 0.4, g: 0.48, b: 0.27, a: 1}
     - _Glow: {r: 0, g: 0, b: 0, a: 0}
     - _PackClip: {r: 0, g: 0, b: 0, a: 1}
     - _TrailTint: {r: 0.5, g: 0.3, b: 0.15, a: 1}
