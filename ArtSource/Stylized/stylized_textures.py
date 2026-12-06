@@ -40,7 +40,7 @@ def leaf_card(N=1024, seed=21):
     def inside(x, y):
         return any((x - bx) ** 2 + (y - by) ** 2 < br ** 2 for bx, by, br in blobs)
     leaves = []
-    while len(leaves) < 650:
+    while len(leaves) < 560:
         x, y = rng.uniform(.06, .94) * N, rng.uniform(.06, .94) * N
         if inside(x, y): leaves.append((rng.random(), x, y))
     leaves.sort(key=lambda t: t[0])  # depth: back first
@@ -57,6 +57,7 @@ def leaf_card(N=1024, seed=21):
         ang = -np.pi / 2 + rng.normal(0, 1.1)  # leaves mostly hang/point outward-down, varied
         L = N * rng.uniform(.035, .055)
         W = L * rng.uniform(.48, .62)
+        c.stroke(x, y, ang, L * 1.08, W * 1.16, lerp(col, hexc("16301f"), .55), 1.0, hval=.2 + .6 * d, taper=True)  # outline
         c.stroke(x, y, ang, L, W, col, 1.0, hval=.3 + .7 * d, taper=True)
         if lit > .5:  # sunlit upper edge of the leaf
             hl = lerp(col, hi, .5)
@@ -105,6 +106,14 @@ def stone(N=1024, seed=23):
     t0 = np.clip(big * .7 + midn * .3, 0, 1)
     # posterise a little: stone reads as flat painted planes
     t0 = np.round(t0 * 6) / 6 * .7 + t0 * .3
+    # big flat "planes" (tileable voronoi cells), each with its own tone, like a painter blocking in facets
+    pts = rng.random((40, 2)) * N; tones = rng.normal(0, .07, 40)
+    yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
+    best = np.full((N, N), 1e12, np.float32); cell = np.zeros((N, N), int)
+    for i, (px, py) in enumerate(pts):
+        dx = np.abs(xx - px); dx = np.minimum(dx, N - dx); dy = np.abs(yy - py); dy = np.minimum(dy, N - dy)
+        dd = dx * dx + dy * dy; m = dd < best; best[m] = dd[m]; cell[m] = i
+    t0 = np.clip(t0 + tones[cell], 0, 1)
     c.rgb = PT.ramp(t0, cols)
     c.hgt = t0 * .5
     for _ in range(5200):  # flat, wide brush (palette-knife) strokes
@@ -143,8 +152,8 @@ def moss(N=512, seed=24):
 def grass_card(H=512, W=512, seed=25):
     rng = np.random.default_rng(seed)
     c = PT.Canvas(H, W, wrap=False)
-    root, mid, tip, warm = hexc("2f5d2e"), hexc("5d9a3a"), hexc("bfdc5e"), hexc("e8de7e")
-    blades = sorted([(rng.random(), rng.uniform(.08, .92)) for _ in range(46)])
+    root, mid, tip, warm = hexc("3a6a32"), hexc("5d9a3a"), hexc("bfdc5e"), hexc("e8de7e")
+    blades = sorted([(rng.random(), rng.uniform(.1, .9)) for _ in range(64)])
     for depth, bx in blades:
         hgt = H * rng.uniform(.55, .97)
         lean = rng.normal(0, .25)
@@ -157,7 +166,7 @@ def grass_card(H=512, W=512, seed=25):
             w = (1 - t) ** .8 * W * .018 + 1.2
             col = lerp(lerp(root, mid, min(1, t * 1.8)), tip, max(0, t - .45) / .55)
             if rng.random() < .2: col = lerp(col, warm, .35 * t)
-            col = lerp(col, root, (1 - depth) * .35)  # back blades darker
+            col = lerp(col, root, (1 - depth) * .25)  # back blades darker
             c.stroke(x, y, np.pi / 2 + lean * .6 * t, hgt / n * 1.1, w, col, 1.0, hval=t, taper=False)
     a = np.where(c.a > .45, 1.0, 0.0)
     save("GrassBlades", c.rgb, a, c.hgt, 2.0)

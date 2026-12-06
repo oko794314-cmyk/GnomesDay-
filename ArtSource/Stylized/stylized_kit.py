@@ -194,7 +194,7 @@ def card_mat(name, tex, translucency=.35, flat=None, glow=.85):
         mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["From Min"].default_value = -1; mr.inputs["From Max"].default_value = 1
         nt.links.new(sock(dp, "Value", True), mr.inputs["Value"]); nt.links.new(mr.outputs[0], cr.inputs[0])
         e[0].position, e[0].color = .0, (.22, .32, .55, 1)   # cool sky-lit shadow
-        e[1].position, e[1].color = .62, (1.55, 1.35, 1.0, 1)  # warm sun
+        e[1].position, e[1].color = .62, (1.75, 1.52, 1.1, 1)  # warm sun
         e.new(.47).color = (.42, .52, .66, 1)
         mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs[0].default_value = 1
         nt.links.new(colsock, sock(mx, "A_Color")); nt.links.new(cr.outputs[0], sock(mx, "B_Color"))
@@ -287,6 +287,8 @@ def branch_path(p0, d, length, n, bend, rng):
 
 
 def build_tree(seed=3, coll=None, old_style=False):
+    if not old_style:
+        return build_tree_v2(seed, coll)
     rng = random.Random(seed)
     V, F, U = [], [], []
 
@@ -374,8 +376,146 @@ def build_tree(seed=3, coll=None, old_style=False):
     return trunk_ob, leaves, core
 
 
+def smooth_path(pts, sub=4):
+    """Catmull-Rom resample so trunks/limbs bend smoothly instead of in kinks."""
+    out = []
+    P = [pts[0]] + pts + [pts[-1]]
+    for i in range(1, len(P) - 2):
+        p0, p1, p2, p3 = P[i - 1], P[i], P[i + 1], P[i + 2]
+        for s in range(sub):
+            u = s / sub
+            out.append(0.5 * ((2 * p1) + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u ** 3))
+    out.append(pts[-1].copy())
+    return out
+
+
+def build_tree_v2(seed=3, coll=None):
+    """Tidy storybook oak: smooth trunk with root flares, limbs that visibly reach into the crown,
+    and a crown made of READABLE rounded leaf clumps (cards sit on each clump's shell and face outward)."""
+    rng = random.Random(seed)
+    V, F, U = [], [], []
+
+    def add_tube(path, r0, r1, sides, flare=0.0, power=.8):
+        path = smooth_path(path, 4)
+        n = len(path); radii = [r0 + (r1 - r0) * (i / (n - 1)) ** power for i in range(n)]
+        v, f, u = tube(path, radii, sides=sides, flare=flare, v_scale=.45, u_rep=2 if r0 > .2 else 1)
+        o = len(V); V.extend(v); F.extend([tuple(i + o for i in q) for q in f]); U.extend(u)
+
+    # trunk: gentle S-curve
+    trunk = [Vector((0, 0, -.4)), Vector((.05, 0, 1.0)), Vector((.18, .05, 2.4)), Vector((.12, .1, 3.6)), Vector((0, .05, 4.6))]
+    add_tube(trunk, .78, .34, 18, flare=1.1, power=.6)
+    top = trunk[-1]
+    clumps = [(Vector((0, .1, 7.4)), 2.1)]
+    ring1 = []
+    for k in range(5):
+        a = k * 2 * math.pi / 5 + .3 + rng.uniform(-.15, .15)
+        d = rng.uniform(2.8, 3.1)
+        c = Vector((math.cos(a) * d, math.sin(a) * d, rng.uniform(5.7, 6.3)))
+        ring1.append((c, rng.uniform(1.65, 1.85), a))
+    ring2 = []
+    for k in range(4):
+        a = k * 2 * math.pi / 4 + 1.0 + rng.uniform(-.2, .2)
+        d = rng.uniform(3.7, 4.1)
+        ring2.append((Vector((math.cos(a) * d, math.sin(a) * d, rng.uniform(4.9, 5.3))), rng.uniform(1.2, 1.4), a))
+    # limbs from the trunk top to every ring-1 clump centre (ends hidden inside the clump)
+    for c, r, a in ring1:
+        start = trunk[-2].lerp(trunk[-1], rng.uniform(.2, .8))
+        mid = start.lerp(c, .5) + Vector((0, 0, .5))
+        add_tube([start, mid, c], .3, .1, 10)
+        clumps.append((c, r))
+    for c, r, a in ring2:  # sub-branches from the nearest limb's midpoint
+        near = min(ring1, key=lambda q: (Vector((math.cos(q[2]), math.sin(q[2]), 0)) - Vector((math.cos(a), math.sin(a), 0))).length)
+        start = top.lerp(near[0], .45)
+        add_tube([start, start.lerp(c, .5) + Vector((0, 0, .25)), c], .16, .06, 8)
+        clumps.append((c, r))
+    for k in range(3):  # inner clumps fill the gaps around the main stem
+        a = k * 2 * math.pi / 3 + .9
+        c = Vector((math.cos(a) * 1.4, math.sin(a) * 1.4, 6.6 + rng.uniform(-.2, .2)))
+        clumps.append((c, rng.uniform(1.6, 1.8)))
+    add_tube([top, top + Vector((0, 0, 1.2)), clumps[0][0]], .3, .12, 10)
+    trunk_ob = mesh_obj("SB_Oak_Trunk", V, F, U, coll=coll)
+    trunk_ob.data.materials.append(MAT["bark"])
+
+    crown_c = sum((c for c, r in clumps), Vector()) / len(clumps)
+    zmin = min(c.z - r * .6 for c, r in clumps); zmax = max(c.z + r * .8 for c, r in clumps)
+    LV, LF, LU, LN, LC = [], [], [], [], []
+    CV, CF, CN = [], [], []
+    for ci, (c, r) in enumerate(clumps):
+        tint = (1 + rng.uniform(-.06, .06), 1 + rng.uniform(-.05, .05), 1 + rng.uniform(-.08, .04))
+        n = int(240 * (r / 2.0) ** 2)
+        ga = math.pi * (3 - math.sqrt(5))
+        for i in range(n):  # fibonacci sphere + jitter: even coverage = tidy clump
+            z = 1 - 2 * (i + .5) / n
+            rr = math.sqrt(1 - z * z); th = ga * i + rng.uniform(-.25, .25)
+            d = Vector((math.cos(th) * rr, math.sin(th) * rr, z))
+            sq = .82 if d.z > 0 else .55  # rounded top, flatter bottom (cloud-like)
+            p = c + Vector((d.x, d.y, d.z * sq)) * r * rng.uniform(.86, .96)
+            shell_n = Vector((d.x, d.y, d.z / sq)).normalized()
+            nrm = (shell_n * .8 + (p - crown_c).normalized() * .2).normalized()
+            s = rng.uniform(.8, 1.0) * r * .36
+            zc = (shell_n + Vector((rng.gauss(0, .12), rng.gauss(0, .12), rng.gauss(0, .12)))).normalized()
+            x = zc.cross(Vector((0, 0, 1)))
+            if x.length < 1e-3: x = Vector((1, 0, 0))
+            x.normalize(); y = zc.cross(x)
+            roll = rng.uniform(-.5, .5)  # keep leaves roughly "upright" on the card: neater silhouette
+            x, y = x * math.cos(roll) + y * math.sin(roll), -x * math.sin(roll) + y * math.cos(roll)
+            h = (p.z - zmin) / (zmax - zmin)
+            ao = max(.58, min(1.15, .66 + .3 * max(0, shell_n.z) + .25 * h - .12 * max(0, -shell_n.z)))
+            o = len(LV)
+            for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                LV.append(p + x * sx * s * .5 + y * sy * s * .5); LN.append(nrm)
+                LC.append((ao * tint[0], ao * tint[1], ao * tint[2], 1))
+            LF.append((o, o + 1, o + 2, o + 3)); LU.append(((0, 0), (1, 0), (1, 1), (0, 1)))
+        bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1)
+        bm.verts.ensure_lookup_table(); o = len(CV)
+        for v in bm.verts:
+            sq = .82 if v.co.z > 0 else .55
+            q = Vector((v.co.x, v.co.y, v.co.z * sq)) * r * .66
+            CV.append(q + c); CN.append(Vector((v.co.x, v.co.y, v.co.z / sq)).normalized())
+        for f in bm.faces: CF.append(tuple(o + v.index for v in f.verts))
+        bm.free()
+    leaves = mesh_obj("SB_Oak_Leaves", LV, LF, LU, normals=LN, cols=LC, coll=coll)
+    leaves.data.materials.append(MAT["leaf"])
+    core = mesh_obj("SB_Oak_Core", CV, CF, normals=CN, coll=coll)
+    core.data.materials.append(MAT["core"])
+    return trunk_ob, leaves, core
+
+
+def build_rock_v2(name, seed, dims=(1.6, 1.2, 1.0), coll=None):
+    """Clean boulder: few big planes (convex hull) with rounded, bevelled edges — reads as 'painted planes'."""
+    rng = random.Random(seed)
+    bm = bmesh.new()
+    for i in range(22):
+        th = rng.uniform(0, 2 * math.pi); z = rng.uniform(-.35, 1.0)
+        r = math.sqrt(max(0, 1 - z * z * .85)) * rng.uniform(.88, 1.0)
+        bm.verts.new(Vector((math.cos(th) * r * dims[0], math.sin(th) * r * dims[1], max(z, -.2) * dims[2])))
+    bmesh.ops.convex_hull(bm, input=bm.verts[:])
+    bmesh.ops.dissolve_limit(bm, angle_limit=math.radians(12), verts=bm.verts[:], edges=bm.edges[:])
+    bmesh.ops.bevel(bm, geom=bm.edges[:] + bm.verts[:], offset=min(dims) * .13, offset_type='OFFSET', segments=3,
+                    profile=.6, affect='EDGES', clamp_overlap=True)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1, use_grid_fill=True)
+    for v in bm.verts:
+        v.co += v.normal * .025 * fbm(v.co, 1.2, seed)
+        v.co.z = max(v.co.z, -.25)
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new(name, me); (coll or scene.collection).objects.link(ob)
+    for p in me.polygons: p.use_smooth = True
+    bpy.context.view_layer.update()
+    bpy.context.view_layer.objects.active = ob
+    for o in bpy.context.view_layer.objects: o.select_set(o is ob)
+    try:
+        bpy.ops.object.shade_smooth_by_angle(angle=math.radians(40))
+    except Exception as e:
+        print("smooth by angle:", e)
+    me.materials.append(MAT["rock"])
+    return ob
+
+
 # ------------------------------------------------------------------ geometry: rock
 def build_rock(name, seed, dims=(1.6, 1.2, 1.0), coll=None, old_style=False):
+    if not old_style:
+        return build_rock_v2(name, seed, dims, coll)
     rng = random.Random(seed)
     bm = bmesh.new()
     if old_style:
@@ -415,16 +555,17 @@ def grass_clumps(name, positions, rng, coll=None, mat="grass"):
     V, F, U, N, C = [], [], [], [], []
     for (p, s) in positions:
         yaw0 = rng.uniform(0, math.pi)
-        for k in range(3):
-            yaw = yaw0 + k * math.pi / 3
+        hue = rng.uniform(.92, 1.08)
+        for k in range(4):
+            yaw = yaw0 + k * math.pi / 4
             dx, dy = math.cos(yaw), math.sin(yaw)
-            w, h = .55 * s, .42 * s * rng.uniform(.75, 1.2)
-            tilt = Vector((rng.gauss(0, .08), rng.gauss(0, .08), 0))
+            w, h = .5 * s, .4 * s * rng.uniform(.7, 1.3)
+            tilt = Vector((rng.gauss(0, .05), rng.gauss(0, .05), 0))
             o = len(V)
             for (u, v) in ((0, 0), (1, 0), (1, 1), (0, 1)):
                 q = p + Vector((dx * (u - .5) * w, dy * (u - .5) * w, v * h)) + tilt * v * h
                 V.append(q); N.append(Vector((dx * .15, dy * .15, 1)).normalized())
-                g = rng.uniform(1.0, 1.3); C.append((g, g, g * rng.uniform(.85, 1.0), 1))
+                g = 1.15 * rng.uniform(.95, 1.05); C.append((g * hue, g, g * .92, 1))
             F.append((o, o + 1, o + 2, o + 3)); U.append(((0, 0), (1, 0), (1, 1), (0, 1)))
     ob = mesh_obj(name, V, F, U, normals=N, cols=C, coll=coll)
     ob.data.materials.append(MAT[mat])
@@ -507,8 +648,8 @@ def world(style):
 def camera():
     cd = bpy.data.cameras.new("Cam"); cd.lens = 30
     co = bpy.data.objects.new("Cam", cd); scene.collection.objects.link(co)
-    co.location = (-3.0, -15.5, 1.7)
-    look = Vector((1.2, 0, 3.6)) - co.location
+    co.location = (-3.0, -17.5, 1.8)
+    look = Vector((1.0, 0, 4.4)) - co.location
     co.rotation_euler = look.to_track_quat('-Z', 'Y').to_euler()
     scene.camera = co
 
@@ -536,8 +677,8 @@ def setup_mats(style):
     if style == "after":
         MAT["bark"] = tex_mat("M_SB_Bark", "T_SB_Bark_BaseColor", normal="T_SB_Bark_Normal", nstr=.8)
         MAT["leaf"] = card_mat("M_SB_Leaf", "T_SB_LeafClump_BaseColor", .3)
-        MAT["core"] = flat_mat("M_SB_LeafCore", (.05, .14, .045), .9)
-        MAT["rock"] = tex_mat("M_SB_Stone", "T_SB_Stone_BaseColor", scale=.9, box=True, normal="T_SB_Stone_Normal", moss="T_SB_Moss_BaseColor", nstr=.5, tint=(.82, .79, .78))
+        MAT["core"] = flat_mat("M_SB_LeafCore", (.025, .07, .03), 1.0)
+        MAT["rock"] = tex_mat("M_SB_Stone", "T_SB_Stone_BaseColor", scale=.55, box=True, normal="T_SB_Stone_Normal", moss="T_SB_Moss_BaseColor", nstr=.5, tint=(.82, .79, .78))
         MAT["grass"] = card_mat("M_SB_Grass", "T_SB_GrassBlades_BaseColor", .45, glow=1.25)
         MAT["ground"] = tex_mat("M_SB_Meadow", "T_SB_Meadow_BaseColor", scale=12, normal="T_SB_Meadow_Normal", nstr=.3)
         MAT["mtn"] = mtn_mat()
@@ -599,5 +740,12 @@ if __name__ == "__main__":
         if ONLY and ONLY != style: continue
         build_shot(style)
         render(os.path.join(SHOTS, f"sb_{style}.png"))
+        if style == "after" and "--showcase" in argv:
+            for nm, loc, look, lens in (("tree", (-6.5, -9.5, 2.2), (0, 0, 4.6), 32),
+                                        ("rock", (2.2, -9.0, 1.2), (4.6, -4.5, .6), 40),
+                                        ("grass", (-5.0, -10.5, .6), (-3.6, -6.0, .3), 35)):
+                co = scene.camera; co.data.lens = lens; co.location = loc
+                co.rotation_euler = (Vector(look) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
+                render(os.path.join(SHOTS, f"sb_close_{nm}.png"))
     if EXPORT:
         export_assets()
