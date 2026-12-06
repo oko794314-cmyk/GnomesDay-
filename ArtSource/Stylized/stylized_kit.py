@@ -82,6 +82,7 @@ def sock(node, ident, out=False):
 
 # ------------------------------------------------------------------ materials
 SUN_TO = (-.55, -.75, .55)  # direction TO the sun (after shot)
+RAMP = {'shadow': (.22, .32, .55), 'mid': (.42, .52, .66), 'lit': (1.75, 1.52, 1.1)}
 HAZE = {"on": False, "col": (0.78, 0.82, 0.88), "k": 0.0035}
 
 
@@ -90,12 +91,12 @@ def finish(mat, nt, shader_out):
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     if HAZE["on"]:
         cam = nt.nodes.new("ShaderNodeCameraData")
-        mth = nt.nodes.new("ShaderNodeMath"); mth.operation = 'MULTIPLY'; mth.inputs[1].default_value = -HAZE["k"]
+        mth = nt.nodes.new("ShaderNodeMath"); mth.operation = 'MULTIPLY'; mth.inputs[1].default_value = -HAZE["k"]; mth.label = "haze_k"
         ex = nt.nodes.new("ShaderNodeMath"); ex.operation = 'EXPONENT'
         inv = nt.nodes.new("ShaderNodeMath"); inv.operation = 'SUBTRACT'; inv.inputs[0].default_value = 1.0
         nt.links.new(sock(cam, "View Distance", True), mth.inputs[0])
         nt.links.new(mth.outputs[0], ex.inputs[0]); nt.links.new(ex.outputs[0], inv.inputs[1])
-        em = nt.nodes.new("ShaderNodeEmission"); em.inputs[0].default_value = (*HAZE["col"], 1); em.inputs[1].default_value = 1.0
+        em = nt.nodes.new("ShaderNodeEmission"); em.label = "haze_col"; em.inputs[0].default_value = (*HAZE["col"], 1); em.inputs[1].default_value = 1.0
         mix = nt.nodes.new("ShaderNodeMixShader")
         nt.links.new(inv.outputs[0], mix.inputs[0]); nt.links.new(shader_out, mix.inputs[1]); nt.links.new(em.outputs[0], mix.inputs[2])
         # keep alpha cut-outs: transparent where the base shader is transparent is handled by the base shader already
@@ -190,19 +191,19 @@ def card_mat(name, tex, translucency=.35, flat=None, glow=.85):
         dp = nt.nodes.new("ShaderNodeVectorMath"); dp.operation = 'DOT_PRODUCT'
         L = Vector(SUN_TO).normalized(); dp.inputs[1].default_value = tuple(L)
         nt.links.new(vt.outputs[0], dp.inputs[0])
-        cr = nt.nodes.new("ShaderNodeValToRGB"); e = cr.color_ramp.elements
+        cr = nt.nodes.new("ShaderNodeValToRGB"); e = cr.color_ramp.elements; cr.label = "card_ramp"; dp.label = "card_sun"
         mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["From Min"].default_value = -1; mr.inputs["From Max"].default_value = 1
         nt.links.new(sock(dp, "Value", True), mr.inputs["Value"]); nt.links.new(mr.outputs[0], cr.inputs[0])
-        e[0].position, e[0].color = .0, (.22, .32, .55, 1)   # cool sky-lit shadow
-        e[1].position, e[1].color = .62, (1.75, 1.52, 1.1, 1)  # warm sun
-        e.new(.47).color = (.42, .52, .66, 1)
+        e[0].position, e[0].color = .0, (*RAMP['shadow'], 1)   # cool sky-lit shadow
+        e[1].position, e[1].color = .62, (*RAMP['lit'], 1)  # warm sun
+        e.new(.47).color = (*RAMP['mid'], 1)
         mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs[0].default_value = 1
         nt.links.new(colsock, sock(mx, "A_Color")); nt.links.new(cr.outputs[0], sock(mx, "B_Color"))
         em = nt.nodes.new("ShaderNodeEmission"); nt.links.new(sock(mx, "Result_Color", True), em.inputs[0])
         em.inputs[1].default_value = glow
         # a little real diffuse on top so the tree still casts/receives shadow on the grass
         df = nt.nodes.new("ShaderNodeBsdfDiffuse"); nt.links.new(colsock, df.inputs[0])
-        dm = nt.nodes.new("ShaderNodeMixShader"); dm.inputs[0].default_value = .3
+        dm = nt.nodes.new("ShaderNodeMixShader"); dm.inputs[0].default_value = .3; dm.label = "card_diffuse"
         nt.links.new(em.outputs[0], dm.inputs[1]); nt.links.new(df.outputs[0], dm.inputs[2])
         shader = dm.outputs[0]
     # cut-out
@@ -213,11 +214,11 @@ def card_mat(name, tex, translucency=.35, flat=None, glow=.85):
     if HAZE["on"]:
         out = nt.nodes.new("ShaderNodeOutputMaterial")
         cam = nt.nodes.new("ShaderNodeCameraData")
-        mth = nt.nodes.new("ShaderNodeMath"); mth.operation = 'MULTIPLY'; mth.inputs[1].default_value = -HAZE["k"]
+        mth = nt.nodes.new("ShaderNodeMath"); mth.operation = 'MULTIPLY'; mth.inputs[1].default_value = -HAZE["k"]; mth.label = "haze_k"
         ex = nt.nodes.new("ShaderNodeMath"); ex.operation = 'EXPONENT'
         inv = nt.nodes.new("ShaderNodeMath"); inv.operation = 'SUBTRACT'; inv.inputs[0].default_value = 1.0
         nt.links.new(sock(cam, "View Distance", True), mth.inputs[0]); nt.links.new(mth.outputs[0], ex.inputs[0]); nt.links.new(ex.outputs[0], inv.inputs[1])
-        em = nt.nodes.new("ShaderNodeEmission"); em.inputs[0].default_value = (*HAZE["col"], 1)
+        em = nt.nodes.new("ShaderNodeEmission"); em.label = "haze_col"; em.inputs[0].default_value = (*HAZE["col"], 1)
         hz = nt.nodes.new("ShaderNodeMixShader"); nt.links.new(inv.outputs[0], hz.inputs[0])
         nt.links.new(shader, hz.inputs[1]); nt.links.new(em.outputs[0], hz.inputs[2])
         nt.links.new(hz.outputs[0], cut.inputs[2])

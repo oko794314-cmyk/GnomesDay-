@@ -1,0 +1,10 @@
+{
+ "heightmap": "StartArea_Height_513.raw",
+ "masks": "StartArea_Masks_513.png",
+ "resolution": 513,
+ "size_m": 300.0,
+ "height_min": -13.975541908009975,
+ "height_max": 69.65085892037126,
+ "mapping": "Unity pos = (-x, z, -y) of Blender; rotY = -rotZ; heightmap row = Unity z, col = Unity x (both -150..150)",
+ "masks_channels": "R path dirt, G steep stone, B forest floor moss"
+}

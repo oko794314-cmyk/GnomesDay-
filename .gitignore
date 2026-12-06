@@ -20,3 +20,7 @@
 sysinfo.txt
 
 /Builds/
+
+# cloud Blender pipeline
+__pycache__/
+ArtSource/Stylized/*.blend
